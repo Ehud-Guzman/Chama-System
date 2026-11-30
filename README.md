@@ -629,8 +629,8 @@ over money, and the API refuses them). Nobody can deactivate the super admin acc
   committee or to give an auditor. None of them is disguised as an import format.
 - **The attendance sheet a meeting is ticked on.** `GET
   /api/members/attendance-register[?date=YYYY-MM-DD]` is the sheet the office carries to a meeting,
-  behind `Members → Attendance sheet`: A4 portrait, **the members on the roll only, in reg-no order**,
-  with No. / Name / ID no. / Phone and a drawn box under *Present*, the meeting's date, the group cycle's
+  behind `Members → Attendance sheet`: A4 portrait, **the members on the roll only, down the
+  alphabet**, with No. / Name / ID no. / Phone and a drawn box under *Present*, the meeting's date, the group cycle's
   week for that day and a ruled gap for the venue, then `Members present: ___ of N` and a signing line for
   the Secretary, the Chairperson and the Treasurer (`utils/attendanceRegisterPdf`). It is a page of its own
   rather than a filter on the workbook export beside it (`GET /api/members/export`, which stays the
@@ -641,16 +641,18 @@ over money, and the API refuses them). Nobody can deactivate the super admin acc
   a note like "not yet issued", still gets a row printing what the office typed rather than being
   hidden. A day that does not exist (`31 April`) answers 400 instead of being rolled into May, and a
   long roster repeats the column headings on each page and numbers every page.
-- **Who is on that sheet, and who is not.** Two things decide it: `active` — a man who has resigned is
-  not expected at the meeting, and the workbook still accounts for him — and `Member.attendanceRoll`,
-  which is on for everyone by default. Turning the roll off takes a member's line off the sheet
-  **without resigning him**: his contributions, his fines and what the group holds for him are left
-  exactly as they are, he is simply not a line the pen ticks, which is what a roll kept to a fixed
-  list needs. `npm run members:roll -- --off "Erick Njogu"` shows what it would do and `--apply` does
-  it; `--on` puts a member back. Names are matched case- and space-insensitively as stored, and one
-  name that is not on the books refuses the whole run. The rows come down the register's own numbers
-  (`CM-0001` first) so a member finds his line where he has always found it; a member with no number
-  yet follows the numbered ones rather than being dropped.
+- **Who is on that sheet, and who is not.** Three things decide it: `active` — a man who has resigned is
+  not expected at the meeting, and the workbook still accounts for him — `Member.attendanceRoll`,
+  which is on for everyone by default, and `Member.attendanceRollLast`, which moves a line to the foot
+  of the sheet. Turning the roll off takes a member's line off the sheet **without resigning him**: his
+  contributions, his fines and what the group holds for him are left exactly as they are, he is simply
+  not a line the pen ticks, which is what a roll kept to a fixed list needs. `npm run members:roll --
+  --off "Erick Njogu"` shows what it would do and `--apply` does it; `--on` puts a member back. Names
+  are matched case- and space-insensitively as stored, and one name that is not on the books refuses
+  the whole run. The rows come down the alphabet, because that is how the office reads its own book,
+  and then whoever is marked `attendanceRollLast` — the client's register signs off under one name, so
+  `npm run members:roll -- --last "Isaiah Maina" --apply` keeps that line last on the page (`--not-last`
+  puts it back in the alphabet). A member with no register number is simply filed by his name.
 - **Public lookup — your own record, nobody else's:** exact ID match only, `POST /api/public/lookup`
   (the ID and the phone number travel in the body, never in a URL), behind four limits — see *The
   members' gate* below — returning the member's masked phone, member-since date, what he holds

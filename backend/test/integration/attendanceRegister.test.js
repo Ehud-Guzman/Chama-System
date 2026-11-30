@@ -123,6 +123,8 @@ test.before(async () => {
     { name: 'Left Last Year', phone: '0744000333', regNumber: 'E/003', active: false },
     { name: 'No Id Yet', phone: '0755000444', regNumber: 'E/004' },
     { name: 'Off The Roll', phone: '0766000555', regNumber: 'E/005', attendanceRoll: false },
+    // The line the office signs off under: first in the alphabet, last on the sheet.
+    { name: 'Achieng Foot', phone: '0777000666', regNumber: 'E/006', attendanceRollLast: true },
   ]);
 
   server = app.listen(0, '127.0.0.1');
@@ -168,6 +170,7 @@ test('the sheet is the roll only, with the ID and phone the door checks', { skip
     'Wanjiru Mwangi',
     'Peter Otieno',
     'No Id Yet',
+    'Achieng Foot',
     '24681357',
     '13572468',
     '0722000111',
@@ -181,10 +184,16 @@ test('the sheet is the roll only, with the ID and phone the door checks', { skip
   // Nor is a member the office took off the roll: he is still on the books and still paying, he is
   // simply not a line the pen ticks.
   assert.ok(!page.includes('Off The Roll'), 'a member off the roll must not be printed');
-  assert.ok(page.includes('3 members on the roll'), 'the sheet counts the lines there are to tick');
-  // Down the register's own numbers, in the order the office's paper register is kept.
-  const order = ['Wanjiru Mwangi', 'Peter Otieno', 'No Id Yet'].map((n) => page.indexOf(n));
-  assert.deepEqual(order, [...order].sort((a, b) => a - b), 'E/001, E/002, E/004 — in that order');
+  assert.ok(page.includes('4 members on the roll'), 'the sheet counts the lines there are to tick');
+  // Down the alphabet, the way the office reads its own book — and then the line it signs off under,
+  // which is last even though "Achieng" files first. That flag has to survive the query too: it is
+  // selected for exactly this reason.
+  const order = ['No Id Yet', 'Peter Otieno', 'Wanjiru Mwangi', 'Achieng Foot'].map((n) => page.indexOf(n));
+  assert.deepEqual(
+    order,
+    [...order].sort((a, b) => a - b),
+    'N, P, W — then the foot of the sheet, whatever his surname'
+  );
 });
 
 test('the meeting date can be given, and the group’s week is printed beside it', { skip }, async () => {

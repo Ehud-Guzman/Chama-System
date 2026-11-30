@@ -121,6 +121,14 @@ const MemberSchema = new Schema(
     // what the group holds for him and his being a member all stand exactly as they are, because
     // `active` is what says a man has gone. Resigning takes him off the sheet too, without this.
     attendanceRoll: { type: Boolean, default: true },
+    // Whether his line is printed at the foot of the sheet, after the alphabet (Members -> Attendance
+    // sheet). The group's own register is read down the alphabet and ends with one man's name, and
+    // the printed sheet is checked against that book line by line — so the line the office always
+    // signs off under has to be the last on the page, not wherever his surname files him.
+    //
+    // Off for everyone else, which is everyone: the sheet is the alphabet, then whoever the office
+    // has put at the foot of it. Set by `npm run members:roll -- --last "<name>" --apply`.
+    attendanceRollLast: { type: Boolean, default: false },
     // Anchor for this member's own weekly-contribution schedule (week 1 starts here).
     joinDate: { type: Date, default: Date.now },
     // What the member's paper-ledger balance was when the week cycle opened

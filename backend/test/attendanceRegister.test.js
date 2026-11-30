@@ -2,10 +2,11 @@
 //
 // The sheet the office carries to a meeting and ticks off. Four things decide whether it is fit
 // for that: only the members who are expected are on it — active, and on the roll — the rows come
-// down the register's own numbers, each row has the ID the door checks against the card, and there
-// is a box to put a pen through. A sheet that also carried money, email addresses or the members
-// who have left would be a different document — the workbook the office exports (/export) — so
-// what it leaves out is asserted as carefully as what it carries.
+// down the alphabet the office reads its own book in and end with the line the office signs off
+// under, each row has the ID the door checks against the card, and there is a box to put a pen
+// through. A sheet that also carried money, email addresses or the members who have left would be a
+// different document — the workbook the office exports (/export) — so what it leaves out is
+// asserted as carefully as what it carries.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { PassThrough } = require('node:stream');
@@ -16,7 +17,8 @@ const member = (n, over = {}) => ({
   name: `Member ${n}`,
   nationalId: `1234${String(n).padStart(4, '0')}`,
   phone: `0712${String(100000 + n)}`,
-  // The office keeps its register by number, and the sheet is printed in that order.
+  // The books keep a register number for every member; the sheet no longer orders by it, but a
+  // member with none is still a member and has to print.
   regNumber: `CM-${String(n).padStart(4, '0')}`,
   active: true,
   ...over,
@@ -79,7 +81,7 @@ test('only the members who are expected at the meeting are on the sheet', () => 
 
   assert.deepEqual(
     rows.map((r) => r.name),
-    ['Still Here', 'Also Here'],
+    ['Also Here', 'Still Here'],
     'the resigned member is off the sheet, and the rest keep their numbers'
   );
 });
@@ -95,38 +97,58 @@ test('a member taken off the roll is not printed, though he is still a member', 
 
   assert.deepEqual(
     rows.map((r) => r.name),
-    ['On The Roll', 'Never Says'],
+    ['Never Says', 'On The Roll'],
     'off the roll is off the sheet; a member with no flag at all is still on it'
   );
 });
 
-test('the sheet follows the register’s own order, not the alphabet', () => {
-  // The office reads its paper register down the numbers, so a name it expects in the middle must
-  // not appear at the end because of a Z. A member with no number yet goes after the numbered
-  // ones rather than being dropped or invented into place.
+test('the sheet is read down the alphabet, as the office reads its own book', () => {
+  // A name is looked for where the surname files it, whatever its register number: the sheet this
+  // page replaced was set that way, and a member who has always found his line under N must not
+  // have to hunt for it because his number is low.
   const rows = attendanceRows([
     member(3, { name: 'Zabron Macharia' }),
-    member(1, { name: 'Wilson Kabichu' }),
-    { name: 'No Number Yet', nationalId: '', phone: '', active: true },
-    member(2, { name: 'Benard Ngugi' }),
+    member(1, { name: 'wilson kabichu' }),
+    { name: 'Benard Ngugi', nationalId: '', phone: '', active: true },
+    member(2, { name: 'Ndungu Mbugua' }),
   ]);
 
   assert.deepEqual(rows.map((r) => r.name), [
-    'Wilson Kabichu',
     'Benard Ngugi',
+    'Ndungu Mbugua',
+    'wilson kabichu',
     'Zabron Macharia',
-    'No Number Yet',
   ]);
 });
 
-test('a number is read as digits, so a differently numbered register still comes out in order', () => {
+test('the line the office signs off under is printed last, after the alphabet', () => {
+  // The group's own register ends with one member's name, so the sheet has to end there too. It is
+  // a flag on the member (attendanceRollLast), not a name written into the printer: the office can
+  // move it, or clear it, without a code change.
   const rows = attendanceRows([
-    member(10, { name: 'Tenth', regNumber: 'E/10' }),
-    member(9, { name: 'Ninth', regNumber: 'E/9' }),
-    member(100, { name: 'Hundredth', regNumber: 'E/100' }),
+    member(1, { name: 'Aaron First', attendanceRollLast: true }),
+    member(2, { name: 'Zabron Macharia' }),
+    member(3, { name: 'Benard Ngugi' }),
   ]);
 
-  assert.deepEqual(rows.map((r) => r.name), ['Ninth', 'Tenth', 'Hundredth']);
+  assert.deepEqual(
+    rows.map((r) => r.name),
+    ['Benard Ngugi', 'Zabron Macharia', 'Aaron First'],
+    'the foot of the sheet is last, even where the alphabet would have put him first'
+  );
+});
+
+test('several lines at the foot keep name order among themselves, and the count includes them', async () => {
+  const rows = attendanceRows([
+    member(4, { name: 'Second Foot', attendanceRollLast: true }),
+    member(1, { name: 'Aaron First', attendanceRollLast: true }),
+    member(2, { name: 'Benard Ngugi' }),
+  ]);
+  assert.deepEqual(rows.map((r) => r.name), ['Benard Ngugi', 'Aaron First', 'Second Foot']);
+
+  const { text } = await render(rows);
+  assert.ok(text.includes('3 members on the roll'), 'a line at the foot is still a line to tick');
+  assert.ok(text.includes('Members present: ________ of 3'));
 });
 
 test('a member who has left is not printed, so he cannot be ticked by mistake', async () => {

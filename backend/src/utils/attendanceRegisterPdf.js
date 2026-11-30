@@ -19,9 +19,10 @@ const { drawLetterhead } = require('./pdfBrand');
 // mistake; nor is a member the office has taken off the roll without him leaving — the client's
 // roll ends where it ends. The workbook still accounts for both.
 //
-// In reg-no order (CM-0001 first), because that is the order the office's own paper register is
-// kept in: a member looks for his line where he has always found it, and the pen follows the sheet
-// down the numbers rather than hunting through the alphabet.
+// Down the alphabet, because that is how the office's own paper register is read, and how the sheet
+// this page replaced was set: a member looks for his line where he has always found it. Then the
+// lines the office has put at the foot of the sheet (Member.attendanceRollLast), because the
+// client's register signs off under one man's name and the printed sheet has to end there too.
 //
 // It carries the ID number, which the member register does not, because the register the client
 // holds is checked at the door against the ID on the member's card. That makes this the most
@@ -70,41 +71,38 @@ const TABLE_WIDTH = cursor - GAP - MARGIN;
 
 // The rows the sheet prints, from the members a caller has read.
 //
-// Active members only, and on the roll — that is the whole point of the sheet — in the register's
-// own order, by reg no. Kept here rather than in the controller so the rule can be read and tested
-// on its own, and so a second caller cannot print a sheet that quietly includes a member who has
-// left or one the office has taken off the roll.
+// Active members only, and on the roll — that is the whole point of the sheet — down the alphabet,
+// then whatever the office has put at the foot. Kept here rather than in the controller so the rule
+// can be read and tested on its own, and so a second caller cannot print a sheet that quietly
+// includes a member who has left or one the office has taken off the roll.
 //
-// The number is read as digits, so "CM-0007" and "E/007" both rank 7 and a register numbered in a
-// different style still comes out in order. A member with no number yet comes after the numbered
-// ones, in name order: he is still expected at the meeting, but the office has no place to file
-// him, and inventing one would hide the fact that his number is missing.
-function regRank(value) {
-  const digits = String(value || '').replace(/\D/g, '');
-  return digits ? Number(digits) : null;
-}
-
-function byRegNumber(a, b) {
-  const left = regRank(a.regNumber);
-  const right = regRank(b.regNumber);
-  if (left !== null && right !== null && left !== right) return left - right;
-  if (left === null && right !== null) return 1;
-  if (left !== null && right === null) return -1;
-  return String(a.name || '').localeCompare(String(b.name || ''), 'en');
+// Names are compared as words, not as bytes: "Ndungu" files under N wherever it is spelled, and a
+// name that differs only in case does not jump to the top. Two members of the same name keep their
+// register order, so the sheet is stable from one print to the next.
+//
+// The foot of the sheet is Member.attendanceRollLast — the client's own register ends with one
+// member's name, so that line has to be the last on the page rather than wherever the alphabet puts
+// it. Anyone not marked prints in the alphabet as usual, and several marked lines keep name order
+// among themselves.
+function byName(a, b) {
+  const left = String(a.name || '').localeCompare(String(b.name || ''), 'en');
+  if (left !== 0) return left;
+  return String(a.regNumber || '').localeCompare(String(b.regNumber || ''), 'en');
 }
 
 function attendanceRows(members) {
-  return (members || [])
-    .filter((m) => m && m.active !== false && m.attendanceRoll !== false)
-    .sort(byRegNumber)
-    .map((m) => ({
-      name: m.name || '',
-      // An ID is free text on purpose: it may be a blank, or a note like "not yet issued". Both
-      // print as they are stored — the note is useful at the door, a blank is a member the office
-      // has to chase, and hiding either would make the sheet look complete when it is not.
-      nationalId: m.nationalId || '',
-      phone: m.phone || '',
-    }));
+  const onRoll = (members || []).filter((m) => m && m.active !== false && m.attendanceRoll !== false);
+  const alphabet = onRoll.filter((m) => m.attendanceRollLast !== true).sort(byName);
+  const atTheFoot = onRoll.filter((m) => m.attendanceRollLast === true).sort(byName);
+
+  return [...alphabet, ...atTheFoot].map((m) => ({
+    name: m.name || '',
+    // An ID is free text on purpose: it may be a blank, or a note like "not yet issued". Both
+    // print as they are stored — the note is useful at the door, a blank is a member the office
+    // has to chase, and hiding either would make the sheet look complete when it is not.
+    nationalId: m.nationalId || '',
+    phone: m.phone || '',
+  }));
 }
 
 function cellText(row, key, index) {
