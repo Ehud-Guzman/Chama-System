@@ -279,13 +279,14 @@ async function exportMembers(req, res, next) {
 }
 
 // GET /api/members/attendance-register?date=YYYY-MM-DD — the sheet the office carries to a
-// meeting and ticks as each member arrives: the active members, by name, with the number, the ID,
-// the phone and a box against each.
+// meeting and ticks as each member arrives: the members on the roll, in reg-no order, with the
+// number, the ID, the phone and a box against each.
 //
 // It is a page of its own rather than a filter of the register above (utils/attendanceRegisterPdf
-// says why): the register is landscape, every member, and about money; this is portrait, active
-// members only, and about who is in the room. The five fields it reads are the five it prints, so
-// a member's family, notes, photograph and money are never even loaded for it.
+// says why): the register is landscape, every member, and about money; this is portrait, the roll
+// only, and about who is in the room. The six fields it reads are the five it prints plus the
+// number it orders by and the flag that decides who is on it, so a member's family, notes,
+// photograph and money are never even loaded for it.
 //
 // `date` is the day of the meeting, defaulting to today. A meeting is a calendar day in the
 // group's own time, so the day is read as an EAT date and the group cycle's week for it goes on
@@ -308,7 +309,7 @@ async function attendanceRegister(req, res, next) {
     // An ID is stored as free text on purpose (it may be a note like "not yet issued"), so it is
     // selected as stored and printed as stored.
     const members = await Member.find({ active: { $ne: false } })
-      .select('name nationalId phone active')
+      .select('name nationalId phone active regNumber attendanceRoll')
       .lean();
 
     return renderAttendanceRegisterPdf(res, {

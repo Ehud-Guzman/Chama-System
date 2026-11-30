@@ -113,6 +113,14 @@ const MemberSchema = new Schema(
     notes: { type: String, default: '', maxlength: 2000 },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User' },
     active: { type: Boolean, default: true },
+    // Whether his line is printed on the sheet the office ticks at a meeting (Members -> Attendance
+    // sheet). On by default: a member who is still here is expected at the meeting.
+    //
+    // Off is for a member who has *not* left and must not be ticked: the client's roll ends where
+    // it ends, or a name was struck off it. It says nothing about his money — contributions, fines,
+    // what the group holds for him and his being a member all stand exactly as they are, because
+    // `active` is what says a man has gone. Resigning takes him off the sheet too, without this.
+    attendanceRoll: { type: Boolean, default: true },
     // Anchor for this member's own weekly-contribution schedule (week 1 starts here).
     joinDate: { type: Date, default: Date.now },
     // What the member's paper-ledger balance was when the week cycle opened

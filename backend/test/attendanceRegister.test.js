@@ -1,10 +1,11 @@
 // The attendance register as a printed page (utils/attendanceRegisterPdf).
 //
-// The sheet the office carries to a meeting and ticks off. Three things decide whether it is fit
-// for that: only the members who are expected are on it, each row has the ID the door checks
-// against the card, and there is a box to put a pen through. A sheet that also carried money,
-// email addresses or the members who have left would be a different document — the workbook
-// the office exports (/export) — so what it leaves out is asserted as carefully as what it carries.
+// The sheet the office carries to a meeting and ticks off. Four things decide whether it is fit
+// for that: only the members who are expected are on it — active, and on the roll — the rows come
+// down the register's own numbers, each row has the ID the door checks against the card, and there
+// is a box to put a pen through. A sheet that also carried money, email addresses or the members
+// who have left would be a different document — the workbook the office exports (/export) — so
+// what it leaves out is asserted as carefully as what it carries.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { PassThrough } = require('node:stream');
@@ -15,6 +16,8 @@ const member = (n, over = {}) => ({
   name: `Member ${n}`,
   nationalId: `1234${String(n).padStart(4, '0')}`,
   phone: `0712${String(100000 + n)}`,
+  // The office keeps its register by number, and the sheet is printed in that order.
+  regNumber: `CM-${String(n).padStart(4, '0')}`,
   active: true,
   ...over,
 });
@@ -76,9 +79,54 @@ test('only the members who are expected at the meeting are on the sheet', () => 
 
   assert.deepEqual(
     rows.map((r) => r.name),
-    ['Also Here', 'Still Here'],
-    'the resigned member is off the sheet, and the rest are in name order'
+    ['Still Here', 'Also Here'],
+    'the resigned member is off the sheet, and the rest keep their numbers'
   );
+});
+
+test('a member taken off the roll is not printed, though he is still a member', () => {
+  // The client's roll ends where it ends, and a name can be struck off it without the man having
+  // resigned. Nothing about him changes — only whether there is a line for the pen to tick.
+  const rows = attendanceRows([
+    member(1, { name: 'On The Roll' }),
+    member(2, { name: 'Off The Roll', attendanceRoll: false }),
+    member(3, { name: 'Never Says', attendanceRoll: undefined }),
+  ]);
+
+  assert.deepEqual(
+    rows.map((r) => r.name),
+    ['On The Roll', 'Never Says'],
+    'off the roll is off the sheet; a member with no flag at all is still on it'
+  );
+});
+
+test('the sheet follows the register’s own order, not the alphabet', () => {
+  // The office reads its paper register down the numbers, so a name it expects in the middle must
+  // not appear at the end because of a Z. A member with no number yet goes after the numbered
+  // ones rather than being dropped or invented into place.
+  const rows = attendanceRows([
+    member(3, { name: 'Zabron Macharia' }),
+    member(1, { name: 'Wilson Kabichu' }),
+    { name: 'No Number Yet', nationalId: '', phone: '', active: true },
+    member(2, { name: 'Benard Ngugi' }),
+  ]);
+
+  assert.deepEqual(rows.map((r) => r.name), [
+    'Wilson Kabichu',
+    'Benard Ngugi',
+    'Zabron Macharia',
+    'No Number Yet',
+  ]);
+});
+
+test('a number is read as digits, so a differently numbered register still comes out in order', () => {
+  const rows = attendanceRows([
+    member(10, { name: 'Tenth', regNumber: 'E/10' }),
+    member(9, { name: 'Ninth', regNumber: 'E/9' }),
+    member(100, { name: 'Hundredth', regNumber: 'E/100' }),
+  ]);
+
+  assert.deepEqual(rows.map((r) => r.name), ['Ninth', 'Tenth', 'Hundredth']);
 });
 
 test('a member who has left is not printed, so he cannot be ticked by mistake', async () => {
@@ -87,7 +135,7 @@ test('a member who has left is not printed, so he cannot be ticked by mistake', 
   );
   assert.ok(text.includes('Still Here'));
   assert.ok(!text.includes('Left Last Year'), 'a resigned member must not be on the meeting sheet');
-  assert.ok(text.includes('1 active member'), 'and the count says how many came to the meeting');
+  assert.ok(text.includes('1 member on the roll'), 'and the count says how many lines there are to tick');
 });
 
 test('each row carries the number, the name, the ID and the phone', async () => {
@@ -162,8 +210,8 @@ test('a roster too long for one page continues on the next with the headings aga
 test('an empty sheet still prints, and says why there is nobody on it', async () => {
   const { pdf, text } = await render([]);
   assert.match(pdf, /%%EOF/);
-  assert.ok(text.includes('0 active members'));
-  assert.ok(text.includes('No active members on the register yet.'));
+  assert.ok(text.includes('0 members on the roll'));
+  assert.ok(text.includes('No members on the roll yet.'));
   assert.ok(!text.includes('Members present:'), 'nothing to sign off over an empty sheet');
 });
 

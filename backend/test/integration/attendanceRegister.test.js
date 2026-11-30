@@ -1,12 +1,16 @@
 // The attendance register at the end of the wire (GET /api/members/attendance-register).
 //
 // The page itself is covered by test/attendanceRegister.test.js, which draws it from rows handed
-// straight to the renderer. What is only true through the real endpoint is the filtering (a
-// resigned member is dropped by a query, not by the caller), the meeting date the office asks for,
-// and the role gate: the sheet carries ID numbers, so it is only for the three roles that keep the
-// register.
+// straight to the renderer. What is only true through the real endpoint is who the page leaves out
+// (a resigned member by the query, a member off the roll by the rule that builds the rows), the
+// meeting date the office asks for, and the role gate: the sheet carries ID numbers, so it is only
+// for the three roles that keep the register.
 //
 //   npm run test:integration
+// This suite reads the page's text back out of the PDF, which only works in the standard fonts (an embedded font stores
+// glyph numbers, not characters). The embedded font is covered in test/pdfFonts.test.js.
+process.env.PDF_FONTS = 'standard';
+
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const zlib = require('node:zlib');
@@ -43,13 +47,19 @@ const tokens = {};
 
 // What the page says. pdfkit deflates each content stream and writes every string as hex inside a
 // TJ array, so reading it back is inflating the streams and decoding the hex.
+//
+// Each stream is walked from its own "stream" keyword to the next "endstream", one at a time: a
+// binary stream (the letterhead's image) can fail to inflate or even end in a place this reader does
+// not expect, and pairing matches up front let one bad stream swallow the page's text with it.
 function pdfText(buffer) {
   const raw = buffer.toString('latin1');
   const lines = [];
-  for (const stream of raw.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)) {
+  for (const start of [...raw.matchAll(/stream\r?\n/g)].map((m) => m.index + m[0].length)) {
+    const end = raw.indexOf('endstream', start);
+    if (end < 0) continue;
     let content;
     try {
-      content = zlib.inflateSync(Buffer.from(stream[1], 'latin1')).toString('latin1');
+      content = zlib.inflateSync(Buffer.from(raw.slice(start, end), 'latin1')).toString('latin1');
     } catch {
       continue; // not a content stream (a font or an image)
     }
@@ -68,8 +78,15 @@ async function sheet(who, query = '') {
   const res = await fetch(`${base}/api/members/attendance-register${query}`, {
     headers: tokens[who] ? { Authorization: `Bearer ${tokens[who]}` } : {},
   });
+  // Read once: the body is a PDF on success and JSON on a refusal, and reading it twice throws.
   const buffer = Buffer.from(await res.arrayBuffer());
-  return { res, status: res.status, buffer, text: res.status === 200 ? pdfText(buffer) : '' };
+  return {
+    res,
+    status: res.status,
+    buffer,
+    text: res.status === 200 ? pdfText(buffer) : '',
+    json: () => JSON.parse(buffer.toString('utf8')),
+  };
 }
 
 test.before(async () => {
@@ -99,10 +116,13 @@ test.before(async () => {
   await Member.create([
     { name: 'Wanjiru Mwangi', phone: '0722000111', regNumber: 'E/001', nationalId: '24681357' },
     { name: 'Peter Otieno', phone: '0733000222', regNumber: 'E/002', nationalId: '13572468' },
-    // Two who are not expected at the meeting: one who has left, and one whose ID the office has
-    // not filled in yet (he is active, so he stays on the sheet — that is how the office sees it).
+    // Three who are not expected at the meeting, for three different reasons: one who has left, one
+    // the office has taken off the roll without him leaving (still a member, still contributing),
+    // and one whose ID the office has not filled in yet (he is expected, so his line is printed —
+    // that is how the office sees it).
     { name: 'Left Last Year', phone: '0744000333', regNumber: 'E/003', active: false },
     { name: 'No Id Yet', phone: '0755000444', regNumber: 'E/004' },
+    { name: 'Off The Roll', phone: '0766000555', regNumber: 'E/005', attendanceRoll: false },
   ]);
 
   server = app.listen(0, '127.0.0.1');
@@ -135,7 +155,7 @@ test.after(async () => {
 // be asserted as the sentence it reads as.
 const flat = (text) => text.replace(/\s+/g, ' ');
 
-test('the sheet is the active members only, with the ID and phone the door checks', { skip }, async () => {
+test('the sheet is the roll only, with the ID and phone the door checks', { skip }, async () => {
   const { status, res, buffer, text } = await sheet('treasurer');
   assert.equal(status, 200);
   assert.match(res.headers.get('content-type'), /application\/pdf/);
@@ -158,7 +178,13 @@ test('the sheet is the active members only, with the ID and phone the door check
   }
   // A member who has left is not expected at the meeting, so he is not on the sheet to be ticked.
   assert.ok(!page.includes('Left Last Year'), 'the resigned member must be filtered out of the query');
-  assert.ok(page.includes('3 active members'), 'the sheet counts the members expected at the meeting');
+  // Nor is a member the office took off the roll: he is still on the books and still paying, he is
+  // simply not a line the pen ticks.
+  assert.ok(!page.includes('Off The Roll'), 'a member off the roll must not be printed');
+  assert.ok(page.includes('3 members on the roll'), 'the sheet counts the lines there are to tick');
+  // Down the register's own numbers, in the order the office's paper register is kept.
+  const order = ['Wanjiru Mwangi', 'Peter Otieno', 'No Id Yet'].map((n) => page.indexOf(n));
+  assert.deepEqual(order, [...order].sort((a, b) => a - b), 'E/001, E/002, E/004 — in that order');
 });
 
 test('the meeting date can be given, and the group’s week is printed beside it', { skip }, async () => {
@@ -172,13 +198,13 @@ test('the meeting date can be given, and the group’s week is printed beside it
 test('a date that is not a day is refused, not printed onto the sheet', { skip }, async () => {
   const wrongShape = await sheet('treasurer', '?date=17-10-2026');
   assert.equal(wrongShape.status, 400);
-  assert.match((await wrongShape.res.json()).message, /YYYY-MM-DD/);
+  assert.match(wrongShape.json().message, /YYYY-MM-DD/);
 
   // 31 April reads as a date and is not one: JavaScript would roll it forward to 1 May and the
   // sheet would say a meeting was held on a day the office did not choose.
   const impossible = await sheet('treasurer', '?date=2026-04-31');
   assert.equal(impossible.status, 400, 'an impossible day is refused, never rolled forward');
-  assert.match((await impossible.res.json()).message, /real day/);
+  assert.match(impossible.json().message, /real day/);
 });
 
 test('only the roles that keep the register can print the meeting sheet', { skip }, async () => {

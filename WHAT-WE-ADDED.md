@@ -2853,10 +2853,19 @@ THE ATTENDANCE SHEET A MEETING IS TICKED ON (30 NOV 2026)
   tick. Members -> Attendance sheet prints that sheet: A4 portrait, on the group's letterhead, a row of just
   four things - No., Name, ID no., Phone - and a drawn box under "Present".
 
-  Active members only, in name order. A member who has resigned is not expected at the meeting, so he is not
-  on the sheet and cannot be ticked by mistake; the workbook still accounts for him. A member
-  with no ID, or one whose ID holds a note ("not yet issued"), still gets a row printing exactly what the
-  office typed: hiding either would make the sheet look complete while somebody is still to be chased.
+  The members on the roll, in reg-no order (CM-0001 first) - the order the office's paper register is kept in,
+  so a man looks for his line where he has always found it. Two things keep a name off the sheet: `active` (a
+  member who has resigned is not expected at the meeting, and the workbook still accounts for him) and
+  Member.attendanceRoll, which is on by default. That flag is what takes a member off the sheet without
+  resigning him: his contributions, his fines and what the group holds for him are left exactly as they are,
+  he is simply not a line the pen ticks - for a roll the client keeps to a fixed list, or a name struck off it.
+  "npm run members:roll -- --off "<name>"" shows what it would do, --apply does it and --on puts him back; the
+  names are matched as stored (case and doubled spaces ignored), and one name that is not on the books refuses
+  the whole run rather than half-doing it.
+
+  A member with no ID, or one whose ID holds a note ("not yet issued"), still gets a row printing exactly what
+  the office typed: hiding either would make the sheet look complete while somebody is still to be chased. A
+  member with no reg no yet comes after the numbered ones, in name order, rather than being dropped.
 
   The ID is on this sheet because at a meeting the sheet is checked against the member's card - the one
   field on the page that is nobody's business but the office's. That makes it the most sensitive page the
@@ -2876,10 +2885,11 @@ THE ATTENDANCE SHEET A MEETING IS TICKED ON (30 NOV 2026)
   backend: utils/attendanceRegisterPdf.js (new; each row is measured before the stripe is drawn, so a long
   name or an ID holding a note wraps inside its own column), controllers/member/register.js,
   controllers/memberController.js, routes/memberRoutes.js - GET /api/members/attendance-register with an
-  optional ?date=YYYY-MM-DD, beside /export and behind its role gate. frontend: pages/MembersList.jsx (a
+  optional ?date=YYYY-MM-DD, beside /export and behind its role gate - models/Member.js (attendanceRoll) and
+  src/scripts/setAttendanceRoll.js (new) - npm run members:roll. frontend: pages/MembersList.jsx (a
   third button beside Import and Export Excel, in the same two-column row). tests:
-  test/attendanceRegister.test.js (9 checks on the page itself) and test/integration/attendanceRegister.test.js
-  (4 checks through the endpoint: active-only filtering, the date and week line, the refused day, the role
+  test/attendanceRegister.test.js (12 checks on the page itself) and test/integration/attendanceRegister.test.js
+  (4 checks through the endpoint: who the roll leaves out, the date and week line, the refused day, the role
   gate).
 
   Not looked at: the sheet coming out of a printer. The PDF and every word on it were read back, not paper;

@@ -14,8 +14,14 @@ const { drawLetterhead } = require('./pdfBrand');
 //
 //     No.   Name        ID no.        Phone        Present [ ]
 //
-// Active members only. A member who has resigned is not expected at the meeting, so he is not on
-// the sheet and cannot be ticked by mistake. The workbook still accounts for him.
+// Active members only, and only those on the roll (Member.attendanceRoll). A member who has
+// resigned is not expected at the meeting, so he is not on the sheet and cannot be ticked by
+// mistake; nor is a member the office has taken off the roll without him leaving — the client's
+// roll ends where it ends. The workbook still accounts for both.
+//
+// In reg-no order (CM-0001 first), because that is the order the office's own paper register is
+// kept in: a member looks for his line where he has always found it, and the pen follows the sheet
+// down the numbers rather than hunting through the alphabet.
 //
 // It carries the ID number, which the member register does not, because the register the client
 // holds is checked at the door against the ID on the member's card. That makes this the most
@@ -64,14 +70,33 @@ const TABLE_WIDTH = cursor - GAP - MARGIN;
 
 // The rows the sheet prints, from the members a caller has read.
 //
-// Active members only — that is the whole point of the sheet — and in the register's own order,
-// by name. Kept here rather than in the controller so "active only" is a rule that can be read and
-// tested on its own, and so a second caller cannot print a sheet that quietly includes a member
-// who has left.
+// Active members only, and on the roll — that is the whole point of the sheet — in the register's
+// own order, by reg no. Kept here rather than in the controller so the rule can be read and tested
+// on its own, and so a second caller cannot print a sheet that quietly includes a member who has
+// left or one the office has taken off the roll.
+//
+// The number is read as digits, so "CM-0007" and "E/007" both rank 7 and a register numbered in a
+// different style still comes out in order. A member with no number yet comes after the numbered
+// ones, in name order: he is still expected at the meeting, but the office has no place to file
+// him, and inventing one would hide the fact that his number is missing.
+function regRank(value) {
+  const digits = String(value || '').replace(/\D/g, '');
+  return digits ? Number(digits) : null;
+}
+
+function byRegNumber(a, b) {
+  const left = regRank(a.regNumber);
+  const right = regRank(b.regNumber);
+  if (left !== null && right !== null && left !== right) return left - right;
+  if (left === null && right !== null) return 1;
+  if (left !== null && right === null) return -1;
+  return String(a.name || '').localeCompare(String(b.name || ''), 'en');
+}
+
 function attendanceRows(members) {
   return (members || [])
-    .filter((m) => m && m.active !== false)
-    .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'en'))
+    .filter((m) => m && m.active !== false && m.attendanceRoll !== false)
+    .sort(byRegNumber)
     .map((m) => ({
       name: m.name || '',
       // An ID is free text on purpose: it may be a blank, or a note like "not yet issued". Both
@@ -169,8 +194,11 @@ function renderAttendanceRegisterPdf(
     name,
     title: 'Attendance register',
     // Says on the paper itself what it is: a sheet that carries ID numbers, for the office.
+    // The count is the members on the roll, not the members on the books: the two differ when the
+    // office has taken someone off the roll, and the figure a signature line goes under has to be
+    // the number of lines above it.
     detail:
-      `${count} active member${count === 1 ? '' : 's'}${week}  ·  ${prepared}  ·  ` +
+      `${count} member${count === 1 ? '' : 's'} on the roll${week}  ·  ${prepared}  ·  ` +
       'Office copy - contains ID numbers',
   });
 
@@ -190,7 +218,7 @@ function renderAttendanceRegisterPdf(
   let y = tableHeader(doc, doc.y);
 
   if (count === 0) {
-    doc.font('Helvetica').fontSize(9).fillColor('#666').text('No active members on the register yet.', MARGIN, y);
+    doc.font('Helvetica').fontSize(9).fillColor('#666').text('No members on the roll yet.', MARGIN, y);
     doc.fillColor('#000');
   }
 
