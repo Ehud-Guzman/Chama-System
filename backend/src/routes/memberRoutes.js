@@ -9,6 +9,7 @@ const {
   importMembers,
   importTemplate,
   exportMembers,
+  attendanceRegister,
   memberStatement,
   memberStatementExcel,
   emailMemberStatement,
@@ -22,6 +23,9 @@ router.get('/', requireRole('super_admin', 'admin', 'treasurer', 'disciplinary')
 
 router.use(requireRole('super_admin', 'admin', 'treasurer'));
 router.get('/export', exportMembers);
+// The meeting sheet: active members only, with a box to tick. Same three roles as the register,
+// because it carries the ID numbers the office already holds on paper.
+router.get('/attendance-register', attendanceRegister);
 router.get('/import-template', importTemplate);
 router.get('/:id', getMember);
 router.get('/:id/statement/excel', memberStatementExcel);

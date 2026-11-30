@@ -92,17 +92,34 @@ export default function MembersList() {
     }
   }
 
+  // Hands a downloaded file to the browser. The export is the server's own bytes, so it is not
+  // read or rewritten here — the name is the only thing this side decides.
+  function saveBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   async function exportExcel() {
     try {
       const res = await api.get('/api/members/export', { responseType: 'blob' });
-      const url = URL.createObjectURL(res.data);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'members.xlsx';
-      a.click();
-      URL.revokeObjectURL(url);
+      saveBlob(res.data, 'members.xlsx');
     } catch (err) {
       toast(apiMessage(err, 'Export failed'), 'error');
+    }
+  }
+
+  // The sheet carried to a meeting: the active members, in name order, with the ID, the phone and
+  // a box to tick as each one arrives — printed for today, the day the office prints it.
+  async function printAttendanceSheet() {
+    try {
+      const res = await api.get('/api/members/attendance-register', { responseType: 'blob' });
+      saveBlob(res.data, 'attendance-register.pdf');
+    } catch (err) {
+      toast(apiMessage(err, 'Could not print the attendance sheet'), 'error');
     }
   }
 
@@ -147,20 +164,29 @@ export default function MembersList() {
         </p>
       )}
 
-      <div className="flex gap-3">
+      <div className="grid grid-cols-2 gap-3">
         <button
           type="button"
           onClick={() => setShowImport(true)}
-          className="min-h-11 flex-1 rounded-lg border border-rule bg-surface text-sm font-medium"
+          className="min-h-11 rounded-lg border border-rule bg-surface text-sm font-medium"
         >
           Import
         </button>
         <button
           type="button"
           onClick={exportExcel}
-          className="min-h-11 flex-1 rounded-lg border border-rule bg-surface text-sm font-medium"
+          className="min-h-11 rounded-lg border border-rule bg-surface text-sm font-medium"
         >
           Export Excel
+        </button>
+        {/* Its own button, not a filter on the export above: this is the sheet a meeting is
+            ticked off on, so it is printed with the member's ID and an empty box beside each name. */}
+        <button
+          type="button"
+          onClick={printAttendanceSheet}
+          className="min-h-11 rounded-lg border border-rule bg-surface text-sm font-medium"
+        >
+          Attendance sheet
         </button>
       </div>
 

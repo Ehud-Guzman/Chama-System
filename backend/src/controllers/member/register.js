@@ -9,9 +9,11 @@ const { storedNationalId, normalizeNationalId } = require('../../utils/nationalI
 const { cleanDateOfBirth, cleanText, cleanFamily, normaliseFamily, APPROVAL_ROLES, APPROVAL_LABELS } = require('../../utils/memberDetails');
 const { nextOfKinList, nextOfKinListError } = require('../../utils/nextOfKin');
 const { logAudit, snapshot } = require('../../utils/auditLogger');
-const { toEatDateString } = require('../../utils/weekCycle');
+const { toEatDateString, parseEatDate, resolveConfig, cycleWeekNumber } = require('../../utils/weekCycle');
 const { sendWorkbook } = require('../../utils/xlsxExport');
 const { nonPersonalTypeIds } = require('../../utils/personalTypes');
+const { getOrCreateSettings } = require('../../utils/settings');
+const { attendanceRows, renderAttendanceRegisterPdf } = require('../../utils/attendanceRegisterPdf');
 const { nextRegNumber } = require('./common');
 
 const CSV_IMPORT_ROW_LIMIT = 1000;
@@ -276,8 +278,54 @@ async function exportMembers(req, res, next) {
   }
 }
 
+// GET /api/members/attendance-register?date=YYYY-MM-DD — the sheet the office carries to a
+// meeting and ticks as each member arrives: the active members, by name, with the number, the ID,
+// the phone and a box against each.
+//
+// It is a page of its own rather than a filter of the register above (utils/attendanceRegisterPdf
+// says why): the register is landscape, every member, and about money; this is portrait, active
+// members only, and about who is in the room. The five fields it reads are the five it prints, so
+// a member's family, notes, photograph and money are never even loaded for it.
+//
+// `date` is the day of the meeting, defaulting to today. A meeting is a calendar day in the
+// group's own time, so the day is read as an EAT date and the group cycle's week for it goes on
+// the sheet beside it — the office files the register by week.
+async function attendanceRegister(req, res, next) {
+  try {
+    const wanted = String(req.query.date || '').trim();
+    if (wanted && !/^\d{4}-\d{2}-\d{2}$/.test(wanted)) {
+      return res.status(400).json({ message: 'date must be a day, written as YYYY-MM-DD' });
+    }
+    const day = wanted ? parseEatDate(wanted) : new Date();
+    // 31 April is a typo, not a meeting: JavaScript rolls it forward to 1 May, so the day is read
+    // back out and compared with what was typed. Refusing is the same rule the member form and the
+    // spreadsheet import follow — a date nobody can correct later is worse than a 400 now.
+    if (Number.isNaN(day.getTime()) || (wanted && toEatDateString(day) !== wanted)) {
+      return res.status(400).json({ message: 'date must be a real day, written as YYYY-MM-DD' });
+    }
+
+    const settings = await getOrCreateSettings();
+    // An ID is stored as free text on purpose (it may be a note like "not yet issued"), so it is
+    // selected as stored and printed as stored.
+    const members = await Member.find({ active: { $ne: false } })
+      .select('name nationalId phone active')
+      .lean();
+
+    return renderAttendanceRegisterPdf(res, {
+      rows: attendanceRows(members),
+      chamaName: settings.chamaName,
+      preparedBy: req.user?.name || '',
+      meetingDate: toEatDateString(day),
+      weekNumber: cycleWeekNumber(day, resolveConfig(settings)),
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   exportMembers,
+  attendanceRegister,
   importMembers,
   importTemplate,
 };

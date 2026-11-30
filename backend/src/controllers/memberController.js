@@ -16,7 +16,7 @@
 const { emailMemberStatement, memberStatement, memberStatementExcel, publicLookupStatement, publicLookupStatementExcel } = require('./member/statements');
 const { listMembers, getMember } = require('./member/read');
 const { createMember, updateMember, deleteMember, resignMember } = require('./member/write');
-const { importMembers, importTemplate, exportMembers } = require('./member/register');
+const { importMembers, importTemplate, exportMembers, attendanceRegister } = require('./member/register');
 const { publicLookup, unlockRecords } = require('./member/gate');
 
 module.exports = {
@@ -30,6 +30,7 @@ module.exports = {
   importMembers,
   importTemplate,
   exportMembers,
+  attendanceRegister,
   memberStatement,
   memberStatementExcel,
   publicLookup,

@@ -627,6 +627,20 @@ over money, and the API refuses them). Nobody can deactivate the super admin acc
   member, and it is kept for a scripted one-off backfill. Every other workbook — statements, fines,
   performance, monthly, weekly reconciliation, audit trail — is a report to read, to hand to a
   committee or to give an auditor. None of them is disguised as an import format.
+- **The attendance sheet a meeting is ticked on.** `GET
+  /api/members/attendance-register[?date=YYYY-MM-DD]` is the sheet the office carries to a meeting,
+  behind `Members → Attendance sheet`: A4 portrait, **active members only**, in name order, with No. /
+  Name / ID no. / Phone and a drawn box under *Present*, the meeting's date, the group cycle's week for
+  that day and a ruled gap for the venue, then `Members present: ___ of N` and a signing line for the
+  Secretary, the Chairperson and the Treasurer (`utils/attendanceRegisterPdf`). It is a page of its own
+  rather than a filter on the workbook export beside it (`GET /api/members/export`, which stays the
+  office's spreadsheet): the sheet answers one question — is this the person in front of me — so no
+  money, family or notes are read for it. It **does carry the ID**, because at a meeting the sheet is
+  checked against the member's card — so it is behind the register's three roles (the secretary gets
+  a 403) and its own letterhead says *Office copy - contains ID numbers*. A member with a blank ID, or
+  a note like "not yet issued", still gets a row printing what the office typed rather than being
+  hidden. A day that does not exist (`31 April`) answers 400 instead of being rolled into May, and a
+  long roster repeats the column headings on each page and numbers every page.
 - **Public lookup — your own record, nobody else's:** exact ID match only, `POST /api/public/lookup`
   (the ID and the phone number travel in the body, never in a URL), behind four limits — see *The
   members' gate* below — returning the member's masked phone, member-since date, what he holds

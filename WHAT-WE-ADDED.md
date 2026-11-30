@@ -2845,6 +2845,46 @@ RAISING THE WEEKLY CONTRIBUTION FROM A GIVEN WEEK (3 NOV 2026)
   week. OPERATIONS.md has a new section 7 saying how to change the weekly contribution, take a change back, and what the
   screen refuses. backend: controllers/contributionController.js.
 
+THE ATTENDANCE SHEET A MEETING IS TICKED ON (30 NOV 2026)
+
+  The register the office keeps is a spreadsheet (Members -> Export Excel): every member, what each has
+  contributed, where each stands. It is not the sheet anybody carries to a meeting,
+  which answers one question at the door - is this the person in front of me - and gives the pen a box to
+  tick. Members -> Attendance sheet prints that sheet: A4 portrait, on the group's letterhead, a row of just
+  four things - No., Name, ID no., Phone - and a drawn box under "Present".
+
+  Active members only, in name order. A member who has resigned is not expected at the meeting, so he is not
+  on the sheet and cannot be ticked by mistake; the workbook still accounts for him. A member
+  with no ID, or one whose ID holds a note ("not yet issued"), still gets a row printing exactly what the
+  office typed: hiding either would make the sheet look complete while somebody is still to be chased.
+
+  The ID is on this sheet because at a meeting the sheet is checked against the member's card - the one
+  field on the page that is nobody's business but the office's. That makes it the most sensitive page the
+  system prints, so it
+  is open to the same three roles as the rest of the register (super admin, admin, treasurer - the secretary,
+  who reads the register but does not keep it, is refused), and its letterhead says "Office copy - contains
+  ID numbers" so a copy left on a table is recognisable for what it is.
+
+  Above the first name: the meeting's date (today when it is printed, or the day the office names), the
+  group's week number for that day, and a ruled gap for the venue. Under the last name: "Members present:
+  ____ of N" and a line each for the Secretary, the Chairperson and the Treasurer - a register that cannot be
+  signed is a list of names, not a record of a meeting. A day that does not exist (31 April) is refused
+  rather than rolled forward into May, the same rule the member form and the spreadsheet import follow. A
+  roster too long for one page continues with the column headings repeated, and every page is numbered out
+  of the total, so a loose sheet can be put back in order.
+
+  backend: utils/attendanceRegisterPdf.js (new; each row is measured before the stripe is drawn, so a long
+  name or an ID holding a note wraps inside its own column), controllers/member/register.js,
+  controllers/memberController.js, routes/memberRoutes.js - GET /api/members/attendance-register with an
+  optional ?date=YYYY-MM-DD, beside /export and behind its role gate. frontend: pages/MembersList.jsx (a
+  third button beside Import and Export Excel, in the same two-column row). tests:
+  test/attendanceRegister.test.js (9 checks on the page itself) and test/integration/attendanceRegister.test.js
+  (4 checks through the endpoint: active-only filtering, the date and week line, the refused day, the role
+  gate).
+
+  Not looked at: the sheet coming out of a printer. The PDF and every word on it were read back, not paper;
+  the button row was compiled and built clean, but not looked at on a phone.
+
 END OF DOCUMENT
 ===============
 
