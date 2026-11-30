@@ -3,7 +3,7 @@
 // The page itself is covered by test/attendanceRegister.test.js, which draws it from rows handed
 // straight to the renderer. What is only true through the real endpoint is who the page leaves out
 // (a resigned member by the query, a member off the roll by the rule that builds the rows), the
-// meeting date the office asks for, and the role gate: the sheet carries ID numbers, so it is only
+// meeting date the office asks for, and the role gate: the register carries ID numbers, so it is only
 // for the three roles that keep the register.
 //
 //   npm run test:integration
@@ -74,7 +74,7 @@ function pdfText(buffer) {
   return lines.join('\n');
 }
 
-async function sheet(who, query = '') {
+async function printRegister(who, query = '') {
   const res = await fetch(`${base}/api/members/attendance-register${query}`, {
     headers: tokens[who] ? { Authorization: `Bearer ${tokens[who]}` } : {},
   });
@@ -123,7 +123,7 @@ test.before(async () => {
     { name: 'Left Last Year', phone: '0744000333', regNumber: 'E/003', active: false },
     { name: 'No Id Yet', phone: '0755000444', regNumber: 'E/004' },
     { name: 'Off The Roll', phone: '0766000555', regNumber: 'E/005', attendanceRoll: false },
-    // The line the office signs off under: first in the alphabet, last on the sheet.
+    // The line the office signs off under: first in the alphabet, last on the register.
     { name: 'Achieng Foot', phone: '0777000666', regNumber: 'E/006', attendanceRollLast: true },
   ]);
 
@@ -157,8 +157,8 @@ test.after(async () => {
 // be asserted as the sentence it reads as.
 const flat = (text) => text.replace(/\s+/g, ' ');
 
-test('the sheet is the roll only, with the ID and phone the door checks', { skip }, async () => {
-  const { status, res, buffer, text } = await sheet('treasurer');
+test('the register is the roll only, with the ID and phone the door checks', { skip }, async () => {
+  const { status, res, buffer, text } = await printRegister('treasurer');
   assert.equal(status, 200);
   assert.match(res.headers.get('content-type'), /application\/pdf/);
   assert.match(res.headers.get('content-disposition'), /attendance-register\.pdf/);
@@ -175,16 +175,16 @@ test('the sheet is the roll only, with the ID and phone the door checks', { skip
     '13572468',
     '0722000111',
     '0733000222',
-    'Present',
+    'Signature',
   ]) {
-    assert.ok(page.includes(wanted), `"${wanted}" is missing from the sheet the office prints`);
+    assert.ok(page.includes(wanted), `"${wanted}" is missing from the register the office prints`);
   }
-  // A member who has left is not expected at the meeting, so he is not on the sheet to be ticked.
+  // A member who has left is not expected at the meeting, so he is not on the register to be signed.
   assert.ok(!page.includes('Left Last Year'), 'the resigned member must be filtered out of the query');
   // Nor is a member the office took off the roll: he is still on the books and still paying, he is
-  // simply not a line the pen ticks.
+  // simply not a line the pen signs.
   assert.ok(!page.includes('Off The Roll'), 'a member off the roll must not be printed');
-  assert.ok(page.includes('4 members on the roll'), 'the sheet counts the lines there are to tick');
+  assert.ok(page.includes('4 members on the roll'), 'the register counts the lines there are to sign');
   // Down the alphabet, the way the office reads its own book — and then the line it signs off under,
   // which is last even though "Achieng" files first. That flag has to survive the query too: it is
   // selected for exactly this reason.
@@ -192,36 +192,36 @@ test('the sheet is the roll only, with the ID and phone the door checks', { skip
   assert.deepEqual(
     order,
     [...order].sort((a, b) => a - b),
-    'N, P, W — then the foot of the sheet, whatever his surname'
+    'N, P, W — then the foot of the register, whatever his surname'
   );
 });
 
 test('the meeting date can be given, and the group’s week is printed beside it', { skip }, async () => {
-  const { status, text } = await sheet('treasurer', '?date=2026-10-17');
+  const { status, text } = await printRegister('treasurer', '?date=2026-10-17');
   assert.equal(status, 200);
   const page = flat(text);
   assert.ok(page.includes('Meeting date: 17 Oct 2026'), 'the day the office asked for');
   assert.match(page, /Week no\.: \d+/, 'and the cycle week that day falls in');
 });
 
-test('a date that is not a day is refused, not printed onto the sheet', { skip }, async () => {
-  const wrongShape = await sheet('treasurer', '?date=17-10-2026');
+test('a date that is not a day is refused, not printed onto the register', { skip }, async () => {
+  const wrongShape = await printRegister('treasurer', '?date=17-10-2026');
   assert.equal(wrongShape.status, 400);
   assert.match(wrongShape.json().message, /YYYY-MM-DD/);
 
   // 31 April reads as a date and is not one: JavaScript would roll it forward to 1 May and the
-  // sheet would say a meeting was held on a day the office did not choose.
-  const impossible = await sheet('treasurer', '?date=2026-04-31');
+  // register would say a meeting was held on a day the office did not choose.
+  const impossible = await printRegister('treasurer', '?date=2026-04-31');
   assert.equal(impossible.status, 400, 'an impossible day is refused, never rolled forward');
   assert.match(impossible.json().message, /real day/);
 });
 
-test('only the roles that keep the register can print the meeting sheet', { skip }, async () => {
+test('only the roles that keep the register can print the meeting register', { skip }, async () => {
   // It carries ID numbers, which are the key to a member's own record, so the secretary — who
   // reads the register but does not keep it — is refused by the API rather than by his menu.
-  const refused = await sheet('secretary');
+  const refused = await printRegister('secretary');
   assert.equal(refused.status, 403);
 
-  const anonymous = await sheet('nobody');
+  const anonymous = await printRegister('nobody');
   assert.equal(anonymous.status, 401);
 });

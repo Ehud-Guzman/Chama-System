@@ -113,21 +113,23 @@ const MemberSchema = new Schema(
     notes: { type: String, default: '', maxlength: 2000 },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User' },
     active: { type: Boolean, default: true },
-    // Whether his line is printed on the sheet the office ticks at a meeting (Members -> Attendance
-    // sheet). On by default: a member who is still here is expected at the meeting.
+    // Whether his line is printed on the attendance register the office signs at a meeting
+    // (Members -> Attendance register). On by default: a member who is still here is expected at
+    // the meeting.
     //
-    // Off is for a member who has *not* left and must not be ticked: the client's roll ends where
+    // Off is for a member who has *not* left and must not sign: the client's roll ends where
     // it ends, or a name was struck off it. It says nothing about his money — contributions, fines,
     // what the group holds for him and his being a member all stand exactly as they are, because
-    // `active` is what says a man has gone. Resigning takes him off the sheet too, without this.
+    // `active` is what says a man has gone. Resigning takes him off the register too, without this.
     attendanceRoll: { type: Boolean, default: true },
-    // Whether his line is printed at the foot of the sheet, after the alphabet (Members -> Attendance
-    // sheet). The group's own register is read down the alphabet and ends with one man's name, and
-    // the printed sheet is checked against that book line by line — so the line the office always
-    // signs off under has to be the last on the page, not wherever his surname files him.
+    // Whether his line is printed at the foot of the register, after the alphabet (Members ->
+    // Attendance register). The group's own register is read down the alphabet and ends with one
+    // man's name, and the printed page is checked against that book line by line — so the line the
+    // office always signs off under has to be the last on the page, not wherever his surname files
+    // him.
     //
-    // Off for everyone else, which is everyone: the sheet is the alphabet, then whoever the office
-    // has put at the foot of it. Set by `npm run members:roll -- --last "<name>" --apply`.
+    // Off for everyone else, which is everyone: the register is the alphabet, then whoever the
+    // office has put at the foot of it. Set by `npm run members:roll -- --last "<name>" --apply`.
     attendanceRollLast: { type: Boolean, default: false },
     // Anchor for this member's own weekly-contribution schedule (week 1 starts here).
     joinDate: { type: Date, default: Date.now },

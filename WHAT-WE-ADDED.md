@@ -2845,33 +2845,35 @@ RAISING THE WEEKLY CONTRIBUTION FROM A GIVEN WEEK (3 NOV 2026)
   week. OPERATIONS.md has a new section 7 saying how to change the weekly contribution, take a change back, and what the
   screen refuses. backend: controllers/contributionController.js.
 
-THE ATTENDANCE SHEET A MEETING IS TICKED ON (30 NOV 2026)
+THE ATTENDANCE REGISTER A MEETING IS SIGNED ON (30 NOV 2026)
 
   The register the office keeps is a spreadsheet (Members -> Export Excel): every member, what each has
-  contributed, where each stands. It is not the sheet anybody carries to a meeting,
-  which answers one question at the door - is this the person in front of me - and gives the pen a box to
-  tick. Members -> Attendance sheet prints that sheet: A4 portrait, on the group's letterhead, a row of just
-  four things - No., Name, ID no., Phone - and a drawn box under "Present".
+  contributed, where each stands. It is not the register anybody carries to a meeting,
+  which answers one question at the door - is this the person in front of me - and gives each member a
+  line to sign. Members -> Attendance register prints that register: A4 portrait, on the group's
+  letterhead, a row of just four things - No., Name, ID no., Phone - and a ruled line under "Signature".
 
-  The members on the roll, down the alphabet - how the office reads its own book, and how the sheet it
-  replaced was set, so a man looks for his line where he has always found it - and then the line the client's
-  register signs off under, kept last on the page by Member.attendanceRollLast. Three things keep a name off
-  the sheet: `active` (a
+  The members on the roll, down the alphabet - how the office reads its own book, and how the register it
+  replaced was set, so a man looks for his line where he has always found it - and then the line the
+  client's register signs off under, kept last on the page by Member.attendanceRollLast. Three things
+  keep a name off the register: `active` (a
   member who has resigned is not expected at the meeting, and the workbook still accounts for him) and
-  Member.attendanceRoll, which is on by default. That flag is what takes a member off the sheet without
-  resigning him: his contributions, his fines and what the group holds for him are left exactly as they are,
-  he is simply not a line the pen ticks - for a roll the client keeps to a fixed list, or a name struck off it.
+  Member.attendanceRoll, which is on by default. That flag is what takes a member off the register
+  without resigning him: his contributions, his fines and what the group holds for him are left exactly as
+  they are, he simply has no line to sign - for a roll the client keeps to a fixed list, or a name struck
+  off it.
   "npm run members:roll -- --off "<name>"" shows what it would do, --apply does it and --on puts him back; the
-  names are matched as stored (case and doubled spaces ignored), and one name that is not on the books refuses
-  the whole run rather than half-doing it. The line the client's register signs off under is moved to the foot
-  of the sheet with "npm run members:roll -- --last "<name>" --apply", and --not-last puts him back in the
-  alphabet: the sheet ends where the group's own book ends, rather than wherever a surname files.
+  names are matched as stored (case and doubled spaces ignored), and one name that is not on the books
+  refuses the whole run rather than half-doing it. The line the client's register signs off under is moved
+  to the foot of the register with "npm run members:roll -- --last "<name>" --apply", and --not-last puts
+  him back in the alphabet: the register ends where the group's own book ends, rather than wherever a
+  surname files.
 
-  A member with no ID, or one whose ID holds a note ("not yet issued"), still gets a row printing exactly what
-  the office typed: hiding either would make the sheet look complete while somebody is still to be chased. A
-  member with no reg no yet is simply filed by his name, like everybody else.
+  A member with no ID, or one whose ID holds a note ("not yet issued"), still gets a row printing exactly
+  what the office typed: hiding either would make the register look complete while somebody is still to
+  be chased. A member with no reg no yet is simply filed by his name, like everybody else.
 
-  The ID is on this sheet because at a meeting the sheet is checked against the member's card - the one
+  The ID is on this register because at a meeting it is checked against the member's card - the one
   field on the page that is nobody's business but the office's. That makes it the most sensitive page the
   system prints, so it
   is open to the same three roles as the rest of the register (super admin, admin, treasurer - the secretary,

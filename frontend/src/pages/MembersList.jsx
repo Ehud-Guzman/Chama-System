@@ -112,14 +112,14 @@ export default function MembersList() {
     }
   }
 
-  // The sheet carried to a meeting: the active members, in name order, with the ID, the phone and
-  // a box to tick as each one arrives — printed for today, the day the office prints it.
-  async function printAttendanceSheet() {
+  // The register carried to a meeting: the active members, down the alphabet, with the ID, the
+  // phone and a line for each one to sign — printed for today, the day the office prints it.
+  async function printAttendanceRegister() {
     try {
       const res = await api.get('/api/members/attendance-register', { responseType: 'blob' });
       saveBlob(res.data, 'attendance-register.pdf');
     } catch (err) {
-      toast(apiMessage(err, 'Could not print the attendance sheet'), 'error');
+      toast(apiMessage(err, 'Could not print the attendance register'), 'error');
     }
   }
 
@@ -179,14 +179,14 @@ export default function MembersList() {
         >
           Export Excel
         </button>
-        {/* Its own button, not a filter on the export above: this is the sheet a meeting is
-            ticked off on, so it is printed with the member's ID and an empty box beside each name. */}
+        {/* Its own button, not a filter on the export above: this is the register a meeting is
+            signed on, so it is printed with the member's ID and a line beside each name to sign. */}
         <button
           type="button"
-          onClick={printAttendanceSheet}
+          onClick={printAttendanceRegister}
           className="min-h-11 rounded-lg border border-rule bg-surface text-sm font-medium"
         >
-          Attendance sheet
+          Attendance register
         </button>
       </div>
 

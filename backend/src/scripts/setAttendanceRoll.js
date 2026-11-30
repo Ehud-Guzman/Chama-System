@@ -1,17 +1,17 @@
-// Puts members on or off the attendance roll — the sheet the office ticks at a meeting
-// (Members -> Attendance sheet) — without changing anything else about them. It also decides which
-// line, if any, is printed at the foot of that sheet, under the alphabet.
+// Puts members on or off the attendance register — the page the office signs at a meeting
+// (Members -> Attendance register) — without changing anything else about them. It also decides
+// which line, if any, is printed at the foot of that register, under the alphabet.
 //
 //   npm run members:roll -- --off "Erick Njogu"                              # shows what it would do
 //   npm run members:roll -- --off "Erick Njogu" "Eustace Mugwanja" --apply   # does it
-//   npm run members:roll -- --on  "Stanly Gachara" --apply                    # back on the sheet
-//   npm run members:roll -- --last "Isaiah Maina" --apply                     # last line on the sheet
+//   npm run members:roll -- --on  "Stanly Gachara" --apply                    # back on the register
+//   npm run members:roll -- --last "Isaiah Maina" --apply                     # last line on the register
 //   npm run members:roll -- --not-last "Isaiah Maina" --apply                 # back in the alphabet
 //
 // This is not a resignation and not a deactivation: `active`, his contributions, his fines and
 // what the group holds for him are left exactly as they are. It decides two things only — whether
-// there is a line on the sheet for the pen to tick, and whether that line comes after the alphabet.
-// A man who has left is off the sheet already, by `active`, and does not need this.
+// there is a line on the register for him to sign, and whether that line comes after the alphabet.
+// A man who has left is off the register already, by `active`, and does not need this.
 //
 // Names are matched against the name as stored, ignoring case and repeated spaces (one record in
 // the books is "JOHN  C W"). A name it cannot find is printed and the run exits non-zero, so a
@@ -27,7 +27,7 @@ function readArgs(argv) {
   // Everything that is not a flag is a name, in the order it was typed.
   const names = argv.filter((arg) => !arg.startsWith('--'));
   // Two questions, each with a yes and a no: is he on the roll at all, and is his line the last on
-  // the sheet. One per run, so a mistyped flag cannot quietly answer both.
+  // the register. One per run, so a mistyped flag cannot quietly answer both.
   const roll = argv.includes('--on') ? true : argv.includes('--off') ? false : null;
   const foot = argv.includes('--last') ? true : argv.includes('--not-last') ? false : null;
   return { roll, foot, apply, names };
@@ -38,7 +38,7 @@ function usage() {
   console.log('  npm run members:roll -- --off "Erick Njogu"                       # look first');
   console.log('  npm run members:roll -- --off "Erick Njogu" "Eustace M." --apply  # do it');
   console.log('  npm run members:roll -- --on  "Stanly Gachara" --apply            # back on\n');
-  console.log('And the foot of the sheet, under the alphabet:\n');
+  console.log('And the foot of the register, under the alphabet:\n');
   console.log('  npm run members:roll -- --last "Isaiah Maina" --apply             # last line');
   console.log('  npm run members:roll -- --not-last "Isaiah Maina" --apply         # back in the alphabet\n');
 }
@@ -104,11 +104,11 @@ async function main() {
     process.exit(1);
   }
 
-  // A line at the foot of a sheet he has no line on is not a thing, so say so rather than letting
+  // A line at the foot of a register he has no line on is not a thing, so say so rather than letting
   // the flag look as though it changed the print. It stays set, and shows the day he is back on.
   if (!onTheRoll && want) {
     for (const member of changes.filter((m) => m.attendanceRoll === false)) {
-      console.log(`  ${member.name} is off the roll — the foot of the sheet shows him only if he goes back on.`);
+      console.log(`  ${member.name} is off the roll — the foot of the register shows him only if he goes back on.`);
     }
   }
 
@@ -122,7 +122,7 @@ async function main() {
   for (const member of toWrite) {
     await Member.updateOne({ _id: member._id }, { $set: { [field]: want } });
   }
-  console.log(`\nSet ${toWrite.length}. The attendance sheet follows on the next print.`);
+  console.log(`\nSet ${toWrite.length}. The attendance register follows on the next print.`);
   await mongoose.disconnect();
 }
 

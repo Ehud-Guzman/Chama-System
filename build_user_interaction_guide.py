@@ -1623,15 +1623,15 @@ def build_13(doc):
                 "Members → the member → Statement → choose the period → PDF (to print or share) or Excel.",
             ],
             [
-                "**Print the attendance sheet for a meeting**",
+                "**Print the attendance register for a meeting**",
                 "Super admin, admin, treasurer",
-                "Members → Attendance sheet. A portrait page on the group's letterhead: the members on the "
-                "roll only, down the alphabet, with No., name, ID number, phone and an empty box to "
-                "tick under Present. The line the group's own register signs off under is printed last, "
-                "after the alphabet, so the sheet ends where the book ends. A member who has left is not "
+                "Members → Attendance register. A portrait page on the group's letterhead: the members on the "
+                "roll only, down the alphabet, with No., name, ID number, phone and a ruled line to sign on "
+                "under Signature. The line the group's own register signs off under is printed last, "
+                "after the alphabet, so the register ends where the book ends. A member who has left is not "
                 "on it, and neither is one the office has "
                 "taken off the roll without him leaving (his money is untouched — only his line is gone). "
-                "It is printed for today, and carries the ID because the sheet is checked against the "
+                "It is printed for today, and carries the ID because the register is checked against the "
                 "member's card at the door — so it is an office copy, meant to be counted back in after "
                 "the meeting. The date, the week number and a gap for the venue are at the top; Members "
                 "present and the three signatures at the foot.",

@@ -278,9 +278,10 @@ async function exportMembers(req, res, next) {
   }
 }
 
-// GET /api/members/attendance-register?date=YYYY-MM-DD — the sheet the office carries to a
-// meeting and ticks as each member arrives: the members on the roll, down the alphabet with the
-// lines the office keeps at the foot, and the number, the ID, the phone and a box against each.
+// GET /api/members/attendance-register?date=YYYY-MM-DD — the register the office carries to a
+// meeting and signs as each member arrives: the members on the roll, down the alphabet with the
+// lines the office keeps at the foot, and the number, the ID, the phone and a line to sign on
+// against each.
 //
 // It is a page of its own rather than a filter of the register above (utils/attendanceRegisterPdf
 // says why): the register is landscape, every member, and about money; this is portrait, the roll
@@ -290,7 +291,7 @@ async function exportMembers(req, res, next) {
 //
 // `date` is the day of the meeting, defaulting to today. A meeting is a calendar day in the
 // group's own time, so the day is read as an EAT date and the group cycle's week for it goes on
-// the sheet beside it — the office files the register by week.
+// the register beside it — the office files the register by week.
 async function attendanceRegister(req, res, next) {
   try {
     const wanted = String(req.query.date || '').trim();

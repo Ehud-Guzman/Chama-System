@@ -3,26 +3,26 @@ const { CHAMA_NAME } = require('../data/branding');
 const { toEatDateString } = require('./weekCycle');
 const { drawLetterhead } = require('./pdfBrand');
 
-// The attendance register: the sheet the office carries to a meeting and ticks as each member
+// The attendance register: the page the office carries to a meeting and signs as each member
 // arrives, so the minute can say who was in the room.
 //
 // It is deliberately a *different page* from the register the office exports (routes/members,
 // /export), not a filter of it. That export is the workbook: everyone on the books, what each has
 // paid, where each stands, and the members who have left. This page answers one question at a
-// door: "is this the person in front of me?" — and gives the pen a box to tick. Only the four
+// door: "is this the person in front of me?" — and gives the pen a line to sign on. Only the four
 // things that answer it, and nothing else:
 //
-//     No.   Name        ID no.        Phone        Present [ ]
+//     No.   Name        ID no.        Phone        Signature ______________
 //
 // Active members only, and only those on the roll (Member.attendanceRoll). A member who has
-// resigned is not expected at the meeting, so he is not on the sheet and cannot be ticked by
+// resigned is not expected at the meeting, so he is not on the register and cannot be signed in by
 // mistake; nor is a member the office has taken off the roll without him leaving — the client's
 // roll ends where it ends. The workbook still accounts for both.
 //
-// Down the alphabet, because that is how the office's own paper register is read, and how the sheet
-// this page replaced was set: a member looks for his line where he has always found it. Then the
-// lines the office has put at the foot of the sheet (Member.attendanceRollLast), because the
-// client's register signs off under one man's name and the printed sheet has to end there too.
+// Down the alphabet, because that is how the office's own paper register is read, and how the
+// register this page replaced was set: a member looks for his line where he has always found it.
+// Then the lines the office has put at the foot (Member.attendanceRollLast), because the client's
+// register signs off under one man's name and the printed page has to end there too.
 //
 // It carries the ID number, which the member register does not, because the register the client
 // holds is checked at the door against the ID on the member's card. That makes this the most
@@ -35,7 +35,7 @@ const { drawLetterhead } = require('./pdfBrand');
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 // 'YYYY-MM-DD' (the group's own calendar day) as '17 Apr 2026'. A blank date prints as a ruled
-// gap instead, so a sheet printed for a meeting whose day is not known yet can be filled by hand.
+// gap instead, so a register printed for a meeting whose day is not known yet can be filled by hand.
 function dayLabel(iso) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
   if (!match) return '____________';
@@ -47,20 +47,21 @@ const GAP = 8;
 const RULE = '#ccc';
 const STRIPE = '#f4f6f9';
 const CELL_PAD = 5;
-// A row is at least this tall: one line of type plus the room a pen needs to tick a box without
-// catching the line above it.
+// A row is at least this tall: one line of type plus the room a hand needs to sign on the line
+// without catching the row above it.
 const ROW_MIN = 22;
-// The tick box itself. Small enough to sit inside the column, big enough for a biro.
-const BOX = 12;
+// The line a member signs on, inset from the edges of its column so two signatures never meet.
+const SIGN_INSET = 4;
 
 // A4 portrait: 595 wide, so 515 inside the margins. The five widths plus their four gaps come to
-// 510, which leaves 5 points of slack rather than a table that runs off the page.
+// 508, which leaves a little slack rather than a table that runs off the page.
 const COLUMNS = [
-  { key: 'no', label: 'No.', width: 26, align: 'right' },
-  { key: 'name', label: 'Name', width: 212 },
-  { key: 'nationalId', label: 'ID no.', width: 96 },
-  { key: 'phone', label: 'Phone', width: 88 },
-  { key: 'tick', label: 'Present', width: 56, align: 'center' },
+  { key: 'no', label: 'No.', width: 24, align: 'right' },
+  { key: 'name', label: 'Name', width: 174 },
+  { key: 'nationalId', label: 'ID no.', width: 88 },
+  { key: 'phone', label: 'Phone', width: 80 },
+  // Where the member signs. Wide enough for a signature as it is actually written, not for a tick.
+  { key: 'sign', label: 'Signature', width: 110 },
 ];
 let cursor = MARGIN;
 for (const col of COLUMNS) {
@@ -69,18 +70,18 @@ for (const col of COLUMNS) {
 }
 const TABLE_WIDTH = cursor - GAP - MARGIN;
 
-// The rows the sheet prints, from the members a caller has read.
+// The rows the register prints, from the members a caller has read.
 //
-// Active members only, and on the roll — that is the whole point of the sheet — down the alphabet,
+// Active members only, and on the roll — that is the whole point of the page — down the alphabet,
 // then whatever the office has put at the foot. Kept here rather than in the controller so the rule
-// can be read and tested on its own, and so a second caller cannot print a sheet that quietly
+// can be read and tested on its own, and so a second caller cannot print a register that quietly
 // includes a member who has left or one the office has taken off the roll.
 //
 // Names are compared as words, not as bytes: "Ndungu" files under N wherever it is spelled, and a
 // name that differs only in case does not jump to the top. Two members of the same name keep their
-// register order, so the sheet is stable from one print to the next.
+// register order, so the page is stable from one print to the next.
 //
-// The foot of the sheet is Member.attendanceRollLast — the client's own register ends with one
+// The foot of the page is Member.attendanceRollLast — the client's own register ends with one
 // member's name, so that line has to be the last on the page rather than wherever the alphabet puts
 // it. Anyone not marked prints in the alphabet as usual, and several marked lines keep name order
 // among themselves.
@@ -99,7 +100,7 @@ function attendanceRows(members) {
     name: m.name || '',
     // An ID is free text on purpose: it may be a blank, or a note like "not yet issued". Both
     // print as they are stored — the note is useful at the door, a blank is a member the office
-    // has to chase, and hiding either would make the sheet look complete when it is not.
+    // has to chase, and hiding either would make the register look complete when it is not.
     nationalId: m.nationalId || '',
     phone: m.phone || '',
   }));
@@ -107,8 +108,8 @@ function attendanceRows(members) {
 
 function cellText(row, key, index) {
   if (key === 'no') return String(index + 1);
-  // The tick column is a box, not a string: see the drawing loop below.
-  if (key === 'tick') return '';
+  // The signature column is a ruled line, not a string: see the drawing loop below.
+  if (key === 'sign') return '';
   return row[key] || '—';
 }
 
@@ -128,12 +129,12 @@ function ensureRoom(doc, y, needed) {
   return tableHeader(doc, MARGIN);
 }
 
-// Where the pen signs the sheet off. A register that cannot be signed is a list of names, not a
-// record of a meeting, so the three offices that answer for one get a line each — and the day's
-// count, which is the figure the minute quotes.
+// Where the three offices sign the register off. A register that cannot be signed is a list of
+// names, not a record of a meeting, so the three offices that answer for one get a line each — and
+// the day's count, which is the figure the minute quotes.
 function signatureBlock(doc, y, count) {
   // Signed off under the last name if there is room for two short lines; on a page of its own if
-  // not. Kept to about fifty points, so a full sheet rarely needs that second page at all.
+  // not. Kept to about fifty points, so a full register rarely needs that second page at all.
   if (y + 58 > doc.page.height - doc.page.margins.bottom) {
     doc.addPage();
     y = MARGIN;
@@ -191,7 +192,7 @@ function renderAttendanceRegisterPdf(
   drawLetterhead(doc, {
     name,
     title: 'Attendance register',
-    // Says on the paper itself what it is: a sheet that carries ID numbers, for the office.
+    // Says on the paper itself what it is: a register that carries ID numbers, for the office.
     // The count is the members on the roll, not the members on the books: the two differ when the
     // office has taken someone off the roll, and the figure a signature line goes under has to be
     // the number of lines above it.
@@ -200,7 +201,7 @@ function renderAttendanceRegisterPdf(
       'Office copy - contains ID numbers',
   });
 
-  // The meeting, written in before the first name so the sheet says which meeting it belongs to.
+  // The meeting, written in before the first name so the register says which meeting it belongs to.
   // One line for the three of them, so the y is taken once — each doc.text would otherwise move
   // the cursor down a line and the venue would print below the date instead of beside it.
   const metaY = doc.y;
@@ -237,16 +238,22 @@ function renderAttendanceRegisterPdf(
     }
     doc.fillColor('#000');
     COLUMNS.forEach((col, i) => {
-      if (col.key === 'tick') return;
+      if (col.key === 'sign') return;
       doc.text(cells[i], col.x, y + CELL_PAD, { width: col.width, align: col.align || 'left' });
     });
 
-    // The box itself: centred in its column and in the row, so a tick is a tick wherever the row
-    // happens to sit, and drawn with a line dark enough to survive a photocopy.
-    const box = COLUMNS.find((c) => c.key === 'tick');
-    const boxX = box.x + (box.width - BOX) / 2;
-    const boxY = y + (height - BOX) / 2;
-    doc.save().rect(boxX, boxY, BOX, BOX).lineWidth(0.8).strokeColor('#555').stroke().restore();
+    // The line to sign on: ruled across the column, near the bottom of the row so the pen has the
+    // whole band above it and never crosses the line into the row below. Drawn dark enough to
+    // survive a photocopy, which is how the office keeps it.
+    const sign = COLUMNS.find((c) => c.key === 'sign');
+    doc
+      .save()
+      .moveTo(sign.x + SIGN_INSET, y + height - 5)
+      .lineTo(sign.x + sign.width - SIGN_INSET, y + height - 5)
+      .lineWidth(0.8)
+      .strokeColor('#555')
+      .stroke()
+      .restore();
 
     y += height;
   });
@@ -257,7 +264,7 @@ function renderAttendanceRegisterPdf(
     signatureBlock(doc, y, count);
   }
 
-  // The footer, on every page: which page of how many, so a loose sheet can be put back in order.
+  // The footer, on every page: which page of how many, so a loose page can be put back in order.
   const range = doc.bufferedPageRange();
   for (let i = range.start; i < range.start + range.count; i++) {
     doc.switchToPage(i);

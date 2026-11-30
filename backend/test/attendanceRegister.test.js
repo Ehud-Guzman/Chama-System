@@ -1,10 +1,10 @@
 // The attendance register as a printed page (utils/attendanceRegisterPdf).
 //
-// The sheet the office carries to a meeting and ticks off. Four things decide whether it is fit
+// The register the office carries to a meeting and signs off. Four things decide whether it is fit
 // for that: only the members who are expected are on it — active, and on the roll — the rows come
 // down the alphabet the office reads its own book in and end with the line the office signs off
-// under, each row has the ID the door checks against the card, and there is a box to put a pen
-// through. A sheet that also carried money, email addresses or the members who have left would be a
+// under, each row has the ID the door checks against the card, and a ruled line to sign on. A
+// register that also carried money, email addresses or the members who have left would be a
 // different document — the workbook the office exports (/export) — so what it leaves out is
 // asserted as carefully as what it carries.
 const test = require('node:test');
@@ -17,7 +17,7 @@ const member = (n, over = {}) => ({
   name: `Member ${n}`,
   nationalId: `1234${String(n).padStart(4, '0')}`,
   phone: `0712${String(100000 + n)}`,
-  // The books keep a register number for every member; the sheet no longer orders by it, but a
+  // The books keep a register number for every member; the register no longer orders by it, but a
   // member with none is still a member and has to print.
   regNumber: `CM-${String(n).padStart(4, '0')}`,
   active: true,
@@ -57,22 +57,22 @@ async function render(rows, extra = {}) {
   return { headers, pdf, text, pages: (pdf.match(/\/Type \/Page\b/g) || []).length };
 }
 
-test('the sheet is written as a finished PDF that names the group and what it is', async () => {
+test('the register is written as a finished PDF that names the group and what it is', async () => {
   const { headers, pdf, text } = await render([member(1), member(2)]);
 
   assert.equal(headers['Content-Type'], 'application/pdf');
   assert.match(headers['Content-Disposition'], /attendance-register\.pdf/);
   assert.match(pdf, /^%PDF-/, 'a real PDF, not an empty stream');
   assert.match(pdf, /%%EOF/, 'and a finished one, not a truncated file');
-  // A4 portrait, because the sheet is a column of names to tick, not a table of figures.
-  assert.match(pdf, /\/MediaBox \[0 0 595\.28 841\.89\]/, 'portrait, the sheet a meeting is ticked on');
+  // A4 portrait, because the register is a column of names to sign, not a table of figures.
+  assert.match(pdf, /\/MediaBox \[0 0 595\.28 841\.89\]/, 'portrait, the register a meeting is signed on');
   assert.ok(text.includes('Example Chama'));
   assert.ok(text.includes('Attendance register'));
   // The paper says what it is, so a copy left on a table is recognisable for what it holds.
   assert.ok(text.includes('Office copy - contains ID numbers'));
 });
 
-test('only the members who are expected at the meeting are on the sheet', () => {
+test('only the members who are expected at the meeting are on the register', () => {
   const rows = attendanceRows([
     member(1, { name: 'Still Here' }),
     member(2, { name: 'Left Last Year', active: false }),
@@ -82,13 +82,13 @@ test('only the members who are expected at the meeting are on the sheet', () => 
   assert.deepEqual(
     rows.map((r) => r.name),
     ['Also Here', 'Still Here'],
-    'the resigned member is off the sheet, and the rest keep their numbers'
+    'the resigned member is off the register, and the rest keep their numbers'
   );
 });
 
 test('a member taken off the roll is not printed, though he is still a member', () => {
   // The client's roll ends where it ends, and a name can be struck off it without the man having
-  // resigned. Nothing about him changes — only whether there is a line for the pen to tick.
+  // resigned. Nothing about him changes — only whether there is a line for the pen to sign.
   const rows = attendanceRows([
     member(1, { name: 'On The Roll' }),
     member(2, { name: 'Off The Roll', attendanceRoll: false }),
@@ -98,12 +98,12 @@ test('a member taken off the roll is not printed, though he is still a member', 
   assert.deepEqual(
     rows.map((r) => r.name),
     ['Never Says', 'On The Roll'],
-    'off the roll is off the sheet; a member with no flag at all is still on it'
+    'off the roll is off the register; a member with no flag at all is still on it'
   );
 });
 
-test('the sheet is read down the alphabet, as the office reads its own book', () => {
-  // A name is looked for where the surname files it, whatever its register number: the sheet this
+test('the register is read down the alphabet, as the office reads its own book', () => {
+  // A name is looked for where the surname files it, whatever its register number: the register this
   // page replaced was set that way, and a member who has always found his line under N must not
   // have to hunt for it because his number is low.
   const rows = attendanceRows([
@@ -122,7 +122,7 @@ test('the sheet is read down the alphabet, as the office reads its own book', ()
 });
 
 test('the line the office signs off under is printed last, after the alphabet', () => {
-  // The group's own register ends with one member's name, so the sheet has to end there too. It is
+  // The group's own register ends with one member's name, so the register has to end there too. It is
   // a flag on the member (attendanceRollLast), not a name written into the printer: the office can
   // move it, or clear it, without a code change.
   const rows = attendanceRows([
@@ -134,7 +134,7 @@ test('the line the office signs off under is printed last, after the alphabet', 
   assert.deepEqual(
     rows.map((r) => r.name),
     ['Benard Ngugi', 'Zabron Macharia', 'Aaron First'],
-    'the foot of the sheet is last, even where the alphabet would have put him first'
+    'the foot of the register is last, even where the alphabet would have put him first'
   );
 });
 
@@ -147,17 +147,17 @@ test('several lines at the foot keep name order among themselves, and the count 
   assert.deepEqual(rows.map((r) => r.name), ['Benard Ngugi', 'Aaron First', 'Second Foot']);
 
   const { text } = await render(rows);
-  assert.ok(text.includes('3 members on the roll'), 'a line at the foot is still a line to tick');
+  assert.ok(text.includes('3 members on the roll'), 'a line at the foot is still a line to sign');
   assert.ok(text.includes('Members present: ________ of 3'));
 });
 
-test('a member who has left is not printed, so he cannot be ticked by mistake', async () => {
+test('a member who has left is not printed, so he cannot be signed by mistake', async () => {
   const { text } = await render(
     attendanceRows([member(1, { name: 'Still Here' }), member(2, { name: 'Left Last Year', active: false })])
   );
   assert.ok(text.includes('Still Here'));
-  assert.ok(!text.includes('Left Last Year'), 'a resigned member must not be on the meeting sheet');
-  assert.ok(text.includes('1 member on the roll'), 'and the count says how many lines there are to tick');
+  assert.ok(!text.includes('Left Last Year'), 'a resigned member must not be on the meeting register');
+  assert.ok(text.includes('1 member on the roll'), 'and the count says how many lines there are to sign');
 });
 
 test('each row carries the number, the name, the ID and the phone', async () => {
@@ -173,7 +173,7 @@ test('each row carries the number, the name, the ID and the phone', async () => 
     'Name',
     'ID no.',
     'Phone',
-    'Present',
+    'Signature',
     'Wanjiru Mwangi',
     'Peter Otieno',
     '24681357',
@@ -181,16 +181,16 @@ test('each row carries the number, the name, the ID and the phone', async () => 
     '13572468',
     '0733000222',
   ]) {
-    assert.ok(text.includes(wanted), `"${wanted}" is missing from the attendance sheet`);
+    assert.ok(text.includes(wanted), `"${wanted}" is missing from the attendance register`);
   }
-  // The date and the group's week, so the sheet says which meeting it belongs to.
+  // The date and the group's week, so the register says which meeting it belongs to.
   assert.ok(text.includes('Meeting date: 17 Oct 2026'));
   assert.ok(text.includes('Week no.: 117'));
   assert.ok(text.includes('Prepared 17 Oct 2026 by Victor'));
 });
 
 test('a member with no ID still gets a row, with the note the office typed', async () => {
-  // An ID may be blank, or a note like "not yet issued". Hiding either would make the sheet look
+  // An ID may be blank, or a note like "not yet issued". Hiding either would make the register look
   // complete when the office still has a member to chase.
   const rows = attendanceRows([
     member(1, { name: 'No Id Yet', nationalId: '' }),
@@ -203,7 +203,7 @@ test('a member with no ID still gets a row, with the note the office typed', asy
   assert.ok(text.includes('not yet issued'));
 });
 
-test('the sheet is signed off, with the day’s count', async () => {
+test('the register is signed off, with the day’s count', async () => {
   const { text } = await render(
     attendanceRows([member(1), member(2), member(3, { name: 'Third', active: false })])
   );
@@ -217,10 +217,10 @@ test('a roster too long for one page continues on the next with the headings aga
   const { pages, text } = await render(attendanceRows(Array.from({ length: 60 }, (_, i) => member(i + 1))));
 
   assert.ok(pages >= 2, `60 members should not fit on one portrait page, got ${pages}`);
-  assert.ok(text.includes('Member 60'), 'the last member must reach the sheet');
+  assert.ok(text.includes('Member 60'), 'the last member must reach the register');
   // The heading row is drawn once per page that carries rows. A last page holding nothing but the
   // signatures is the one page allowed not to have one.
-  const headings = text.split('Present').length - 1;
+  const headings = text.split('Signature').length - 1;
   assert.ok(
     headings === pages || headings === pages - 1,
     `each page of rows repeats the column headings (${headings} headings over ${pages} pages)`
@@ -229,12 +229,12 @@ test('a roster too long for one page continues on the next with the headings aga
   assert.ok(text.includes(`Page ${pages} of ${pages}`), 'pages are numbered out of the total');
 });
 
-test('an empty sheet still prints, and says why there is nobody on it', async () => {
+test('an empty register still prints, and says why there is nobody on it', async () => {
   const { pdf, text } = await render([]);
   assert.match(pdf, /%%EOF/);
   assert.ok(text.includes('0 members on the roll'));
   assert.ok(text.includes('No members on the roll yet.'));
-  assert.ok(!text.includes('Members present:'), 'nothing to sign off over an empty sheet');
+  assert.ok(!text.includes('Members present:'), 'nothing to sign off over an empty register');
 });
 
 test('names the printer font cannot draw print as their plain letters', async () => {
