@@ -3,7 +3,7 @@ import api, { apiMessage } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../shared/Toast';
 import BackupPanel from '../shared/BackupPanel';
-import { shortDateTime } from '../../utils/format';
+import { money, shortDate, shortDateTime } from '../../utils/format';
 import { timeAgo } from '../../utils/timeAgo';
 import { Panel, Pill, ConfirmWith, buttonClass, primaryButtonClass } from './controlUi';
 
@@ -386,12 +386,208 @@ function RestoreFromBackup({ overview, reload }) {
   );
 }
 
+// Payments that predate receipts, and numbers that never got a page.
+//
+// The same sweep as `npm run receipts:backfill`, for a host with no shell and for a line that drops
+// halfway through a terminal run: the work happens on the server, next to the database, in one
+// request. It is the same function underneath, so the two cannot do different things.
+//
+// It looks before it writes — opening the panel and the Look again button write nothing — and the run
+// itself asks for the password, because a number that has been handed out is never renumbered. After
+// the first run this panel is idle for good: it says so in one line and stays out of the way.
+function Rows({ title, rows }) {
+  if (!rows?.count) return null;
+  return (
+    <div className="rounded-lg border border-rule">
+      <div className="flex flex-wrap items-baseline gap-x-2 px-3 py-2">
+        <p className="min-w-0 flex-1 text-sm font-medium">{title}</p>
+        <span className="amount text-sm font-semibold">{rows.count}</span>
+      </div>
+      {rows.oldest && (
+        <p className="border-t border-rule px-3 py-1.5 text-xs text-muted">
+          {shortDate(rows.oldest)} to {shortDate(rows.newest)}
+        </p>
+      )}
+      <details className="border-t border-rule">
+        <summary className="cursor-pointer px-3 py-2 text-xs font-medium text-primary">
+          The first {rows.sample.length}
+        </summary>
+        <ul className="divide-y divide-rule">
+          {rows.sample.map((row) => (
+            <li key={row.id} className="flex flex-wrap items-center gap-x-2 px-3 py-1.5 text-xs">
+              <span className="w-20 shrink-0 text-muted">{row.date ? shortDate(row.date) : '—'}</span>
+              <span className="min-w-0 flex-1 truncate">{row.memberName}</span>
+              <span className="truncate text-muted">{row.typeName}</span>
+              <span className="amount font-medium">{money(row.amount)}</span>
+            </li>
+          ))}
+        </ul>
+      </details>
+    </div>
+  );
+}
+
+function ReceiptsLeftOver({ reload }) {
+  const toast = useToast();
+  const [state, setState] = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  // null while the dialog is shut; otherwise whether the run was asked for with the refusal overridden.
+  const [asking, setAsking] = useState(null);
+  const [result, setResult] = useState(null);
+
+  const look = useCallback(async () => {
+    setBusy(true);
+    try {
+      const res = await api.get('/api/superadmin/receipts/backfill', { timeout: 120000 });
+      setState(res.data);
+      setError('');
+    } catch (err) {
+      setError(apiMessage(err, 'Could not read the books'));
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    look();
+  }, [look]);
+
+  async function numberThem({ password }) {
+    try {
+      const res = await api.post(
+        '/api/superadmin/receipts/backfill',
+        { password, force: Boolean(asking?.force) },
+        { timeout: 300000 }
+      );
+      setResult(res.data);
+      setState(res.data);
+      setAsking(null);
+      toast(
+        res.data.numbered || res.data.receiptsFiled
+          ? `Numbered ${res.data.numbered} and filed ${res.data.receiptsFiled} page(s)`
+          : 'Nothing to do',
+        res.data.ok ? 'success' : 'error'
+      );
+      await reload();
+    } catch (err) {
+      throw new Error(apiMessage(err));
+    }
+  }
+
+  const pending = state?.pending?.count || 0;
+  const unfiled = state?.unfiled?.count || 0;
+  const waiting = pending + unfiled;
+  const quiet = state && !waiting && !state.refusal;
+  const runLabel = state?.refusal
+    ? 'Number them after the existing ones…'
+    : pending && unfiled
+      ? `Number ${pending} and file ${unfiled} page(s)…`
+      : pending
+        ? `Number ${pending} and file the pages…`
+        : `File the ${unfiled} missing page(s)…`;
+
+  return (
+    <Panel
+      title="Payments that predate receipts"
+      intro="Payments logged before receipts existed have no number, and some numbers never got a page filed. This gives the old payments their numbers — oldest first, so the book reads like a book — and files the page for every number that has none. It never renumbers a receipt somebody may be holding, and looking writes nothing."
+      right={quiet ? <Pill tone="good">Nothing to do</Pill> : null}
+    >
+      {state === null ? (
+        <p className="text-sm text-muted">{error || 'Reading the books…'}</p>
+      ) : (
+        <div className="space-y-3">
+          {error && (
+            <p role="alert" className="rounded-lg border border-alert/40 bg-alert/5 px-3 py-2 text-sm text-alert">
+              {error}
+            </p>
+          )}
+
+          {quiet ? (
+            <p className="text-sm leading-6 text-muted">
+              Every payment on the books has a number, and every number has its page.
+            </p>
+          ) : (
+            <>
+              <Rows title="Payments with no receipt number yet" rows={state.pending} />
+              <Rows title="Numbered, but with no page filed" rows={state.unfiled} />
+            </>
+          )}
+
+          {state.refusal && (
+            <p className="rounded-lg border border-alert/40 bg-alert/5 px-3 py-2 text-sm leading-6 text-alert">
+              {state.refusal.replace(
+                'Run with --force to number them after the existing ones instead',
+                'They can be numbered after the existing ones instead'
+              )}
+            </p>
+          )}
+
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={look} disabled={busy} className={buttonClass}>
+              {busy ? 'Reading…' : 'Look again'}
+            </button>
+            {waiting > 0 && (
+              <button
+                type="button"
+                onClick={() => setAsking({ force: Boolean(state.refusal) })}
+                disabled={busy}
+                className={primaryButtonClass}
+              >
+                {runLabel}
+              </button>
+            )}
+          </div>
+
+          {result && (
+            <p
+              role="status"
+              className={`rounded-lg border px-3 py-2 text-sm leading-6 ${
+                result.ok ? 'border-primary/30 bg-primary/5' : 'border-alert/40 bg-alert/5'
+              }`}
+            >
+              Numbered {result.numbered} payment(s) and filed {result.receiptsFiled} page(s).
+              {result.failures.length > 0 &&
+                ` ${result.failures.length} could not be done — the reason is in the audit trail.`}
+            </p>
+          )}
+        </div>
+      )}
+
+      <ConfirmWith
+        open={Boolean(asking)}
+        title="Number these payments now?"
+        body={
+          <>
+            <p>
+              {pending} payment(s) will be given the next receipt numbers, oldest first, and each will
+              get its page. {unfiled} number(s) already handed out will have their page filed.
+            </p>
+            {asking?.force && (
+              <p className="mt-2">
+                This run puts them after the existing numbers, so they will appear in the register out
+                of date order.
+              </p>
+            )}
+            <p className="mt-2">A number is never taken back afterwards, so this cannot be undone.</p>
+          </>
+        }
+        confirmLabel="Number them"
+        needs={{ password: true }}
+        onCancel={() => setAsking(null)}
+        onConfirm={numberThem}
+      />
+    </Panel>
+  );
+}
+
 export default function ControlData({ overview, reload }) {
   return (
     <div id="data" className="scroll-mt-24 space-y-4">
       <BackupPanel />
       <OffsiteCopies />
       <RestoreFromBackup overview={overview} reload={reload} />
+      <ReceiptsLeftOver reload={reload} />
       <Jobs overview={overview} reload={reload} />
     </div>
   );

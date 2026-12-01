@@ -134,7 +134,7 @@ money dated before the cycle opens is credited to the opening week.
 | `npm run seed:constitution -- --confirm-write` | Copies the constitution into the database (then the file can leave git). `--from=/path` seeds from a copy kept outside the repository |
 | `npm run check:national-ids` | Reports duplicate/blank/free-text IDs. Exit code 1 on duplicates — a unique index cannot build while two members share a number, and the gate refuses both |
 | `npm run audit:prune -- --days=730 --confirm-write` | Trims the audit trail to a retention window. Dry run without `--confirm-write`; the prune itself is recorded in what remains |
-| `npm run receipts:backfill` · `-- --apply` | Gives the payments that predate receipts their numbers (oldest first) and files the page for every numbered payment that has none. Dry run by default and never renumbers; stops if numbers already exist and older payments turn up, unless `--apply --force` |
+| `npm run receipts:backfill` · `-- --apply` | Gives the payments that predate receipts their numbers (oldest first) and files the page for every numbered payment that has none. Dry run by default and never renumbers; stops if numbers already exist and older payments turn up, unless `--apply --force`. The same sweep is in the Control Room (*Payments that predate receipts*), for a host with no shell — look, then run with the password |
 | `npm run balances:restore` · `ledger:clear-contributions` · `ledger:reset-to-paper` | The destructive ones that remain. Both dry-run by default, both back up to `backend/data/` (gitignored), both write a `System` audit entry naming the operator (`--by=<email>`, or the earliest super admin) |
 | `node scripts/reportMoneyLine.js` · `node scripts/verifyLedgerFigures.js` | The two read-only checks to reach for when the figures are argued about — a balance in a meeting, or an email somebody says was sent to the wrong member. Neither writes anything, builds an index, creates a Settings row or sends anything. The first prints every member's held money, what he owes, his fines, whether he is told about any of it and why (the money line included); the second recomputes each member the long way — carried in + what he paid since the cycle opened − tea — and compares it with the engine, member by member, so "the system says X" can be answered with "and a plain sum of the documents says the same". `--rows` on the second lists every shilling logged since the books opened with the week it belongs to; `--member=<part of a name>` narrows it to one member |
 
@@ -924,6 +924,19 @@ times, saying so, and if it still cannot get through it tells the operator to ru
 rather than leaving a half-finished register and a stack trace. Errors that are facts about the books — a
 duplicate key, a validation failure — are not retried.
 
+**When there is no terminal to run it from.** The same sweep is a super admin action in the Control Room
+(Backups, restore and jobs → *Payments that predate receipts*), because the production host has no shell
+and an office line is not a guarantee. `GET /api/superadmin/receipts/backfill` is the look — it writes
+nothing and says what a run would do, refusal included — and `POST /api/superadmin/receipts/backfill` with
+the super admin's password is the run, on the server, next to the database, in one request. It is the same
+function underneath (`utils/receiptBackfill`), not a second implementation, so the button and the command
+cannot do different things; the command remains the better way when there is a terminal open, because it can
+be read line by line before anything is written. Two differences: the pages it files are credited on the
+audit trail to the super admin who pressed it rather than to the account that owns the system, and a second
+press while a run is in flight is refused rather than run twice. The numbering write only ever lands on a
+payment that still has no number, so two runs cannot mint two numbers for one payment — the second number
+is spent and shows as a gap, which is the one thing a book can explain.
+
 ### Emailed statements
 
 *Email statement* on a member's page sends **his own copy** of his statement (the one his passbook
@@ -1003,6 +1016,10 @@ written; `backend/test/superAdmin.test.js` fails if any `/api/superadmin` route 
   the word `RESTORE`, writes a safety copy first (and writes nothing if that fails), and only ever
   adds and replaces — it never empties a collection. The destructive `--replace` restore stays on the
   command line. The reading and writing is `utils/restore.js`, shared with `npm run restore:backup`.
+- **Payments that predate receipts.** The same sweep as `npm run receipts:backfill` (see *Receipts*),
+  for a host with no shell: look first (writes nothing, refusal included), then run with the password.
+  It is the same function underneath (`utils/receiptBackfill`), and the numbers it gives out are never
+  renumbered. The pages it files are credited to the super admin who pressed it.
 - **Danger zone.** *Clear the rehearsal's money* marks contributions, expenses and fines deleted (the
   system never hard-deletes money) and clears the fine debits left on members; it keeps members,
   accounts, settings, funds and opening balances. Maintenance mode, the password, the phrase

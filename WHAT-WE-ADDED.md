@@ -2957,6 +2957,34 @@ A RECEIPT NUMBER ALWAYS HAS A PAGE BESIDE IT - ON EVERY WAY MONEY COMES IN, AND 
   named in utils/receiptBackfill.js beside the work that survives them, and a failure that is a fact about
   the books (a duplicate key, a validation error) is not retried at all.
 
+  When there is no terminal at all. The production host is on a free plan with no shell, and the office
+  line dropped the only run that had been attempted, so the same sweep is now a super-admin action in the
+  Control Room: `GET /api/superadmin/receipts/backfill` is the look (writes nothing, says what a run would
+  do, refusal included) and `POST /api/superadmin/receipts/backfill` with the password is the run. It is the
+  same function underneath - utils/receiptBackfill, not a second implementation - so the button and the
+  command cannot drift apart; the command stays the better way when there is a terminal open, because it can
+  be read line by line before anything is written. Three things it does that the command does not: the pages
+  it files are credited to the super admin who pressed it rather than to the account that owns the system;
+  the reply reports the books as they are after the run, read back rather than inferred from the plan it
+  started with (otherwise the panel would show the list it had just emptied); and a second press while a run
+  is in flight is refused outright rather than run twice. Beside that, the numbering write now only lands on
+  a payment that still has no number, so two runs can never mint two numbers for one payment - the extra
+  number is spent and shows as a gap, which is the one thing a book can explain. Once there is nothing left
+  to do the panel says so in a line and stays out of the way.
+
+  backend: controllers/receiptBackfillController.js (NEW), routes/superAdminRoutes.js (two routes added
+  under the existing super-admin guard, so they were protected before they were written),
+  utils/receiptBackfill.js (takes `auditedAs`; the numbering write is guarded on "still unnumbered") -
+  frontend: components/control/ControlData.jsx (one card in Backups, restore and jobs, with the password
+  asked for again because a number once handed out is never renumbered). tests:
+  test/integration/receiptsControlRoom.test.js (NEW - 5 checks: everyone but the super admin refused and the
+  look writing nothing, the password asked for again, oldest-first numbering with a page for each and the
+  audit trail naming who pressed it, the second press doing nothing at all, a number that already exists
+  getting its page and keeping its number).
+
+  Not looked at: the panel on a real deployment. It is behind the deploy, and the live books are the first
+  thing it will be pointed at.
+
   Why it is the same on every group's books. The number comes from an atomic counter inside the same
   transaction that writes the payment, and the page comes from the payment row, so a new group's first
   payment is R-00001 whatever the counter starts at and the backfill reads each group's own counter and

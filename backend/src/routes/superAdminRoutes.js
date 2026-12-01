@@ -32,6 +32,7 @@ const {
   resetMoney,
 } = require('../controllers/dataRecoveryController');
 const { previewMerge, mergeMembers, reinstateMember } = require('../controllers/memberMergeController');
+const { look: lookReceipts, run: runReceipts } = require('../controllers/receiptBackfillController');
 
 // The Control Room. Everything under here is the super admin's alone: it is mounted behind both
 // requireAuth and requireRole('super_admin'), so a new route added to this file is protected
@@ -84,6 +85,8 @@ router.get('/export/audit', exportAuditFull);
 // --- data and recovery -------------------------------------------------------------------------
 router.get('/offsite', offsiteList);
 router.get('/offsite/download', offsiteDownload);
+router.get('/receipts/backfill', lookReceipts);
+router.post('/receipts/backfill', runReceipts);
 router.post('/restore/inspect', backupUpload, inspectBackup);
 router.post('/restore/apply', applyBackup);
 router.get('/danger/preview', resetPreview);

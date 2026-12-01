@@ -42,7 +42,7 @@ function rowOf(contribution, member, type) {
   };
 }
 
-async function backfillReceipts({ apply = false, force = false } = {}) {
+async function backfillReceipts({ apply = false, force = false, auditedAs = null } = {}) {
   const settings = await getOrCreateSettings();
   const chamaName = settings.chamaName || '';
 
@@ -115,7 +115,12 @@ async function backfillReceipts({ apply = false, force = false } = {}) {
   for (const row of result.refusal ? [] : pending) {
     const receiptNo = await nextReceiptNo();
     try {
-      await Contribution.updateOne({ _id: row._id }, { $set: { receiptNo } });
+      // Only onto a payment that still has no number, so two runs at once (the button pressed twice,
+      // a terminal left running while somebody presses it) cannot mint two numbers for one payment
+      // with the second overwriting the first. The number is already spent by then, and a gap in the
+      // book can be explained where two receipts with one number cannot.
+      const written = await Contribution.updateOne({ _id: row._id, ...UNNUMBERED }, { $set: { receiptNo } });
+      if (!written.modifiedCount) continue;
       row.receiptNo = receiptNo;
       result.numbered.push({
         ...rowOf(row, memberById.get(String(row.memberId)), typeById.get(String(row.typeId))),
@@ -128,9 +133,10 @@ async function backfillReceipts({ apply = false, force = false } = {}) {
 
   // Job 2: the pages — for the payments just numbered, and for the ones the old write paths left
   // bare. A payment that already carries a number keeps it: somebody may be holding that paper.
-  // Resolved once: the entry for every page this run files is credited to the account that owns the
+  // Resolved once: the entry for every page this run files is credited to `auditedAs` — the super
+  // admin who pressed the button, when there is one — and failing that to the account that owns the
   // system, named so the trail says who ran it rather than pretending somebody stood at the counter.
-  const auditedAs = await resolveSystemActor().catch(() => null);
+  const creditedTo = auditedAs || (await resolveSystemActor().catch(() => null));
   const toFile = [...pending.filter((row) => row.receiptNo), ...unfiled];
   for (const row of toFile) {
     const member = memberById.get(String(row.memberId));
@@ -156,7 +162,7 @@ async function backfillReceipts({ apply = false, force = false } = {}) {
         // Nobody is named as having issued a page that was filed from the books afterwards: the trail
         // says the run did it, and a name here would be a name that was never at the counter.
         issuedBy: null,
-        auditedAs,
+        auditedAs: creditedTo,
       });
       result.receiptsFiled.push({ receiptNo: record.receiptNo, memberName: record.memberName });
     } catch (err) {
