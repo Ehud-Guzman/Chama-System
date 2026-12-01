@@ -27,6 +27,7 @@ const { getOrCreateSettings } = require('../utils/settings');
 const { runBackupJob } = require('./backupJob');
 const { runAuditJob } = require('./auditJob');
 const { runReminderJob } = require('./reminderJob');
+const { runLateFineJob } = require('./lateFineJob');
 
 // How long a lease is held. Generous relative to the work — the nightly backup on a database
 // this size is seconds — and it stays in minutes either way: the cost of a lease that is too
@@ -57,6 +58,15 @@ const DEFINITIONS = [
     schedule: () => process.env.JOB_REMINDER_SCHEDULE || 'weekly@sun@18:00',
     run: () => runReminderJob({ trigger: 'schedule' }),
     describe: 'Works out who is behind and reports it; emails them only if switched on.',
+  },
+  {
+    name: 'late-contribution-fines',
+    // Just after the nightly backup. A contribution is due in its week, which closes on the
+    // Thursday, so the first run that can see a missed week is the one after that Thursday — the
+    // same reasoning as the backup at 02:00, and late enough that the evening's cash is keyed.
+    schedule: () => process.env.JOB_LATE_FINE_SCHEDULE || 'daily@02:30',
+    run: () => runLateFineJob({ trigger: 'schedule' }),
+    describe: 'Charges the §7.5 late-contribution fine for each closed week nothing was paid in, once.',
   },
 ];
 

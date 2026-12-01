@@ -9,6 +9,7 @@
 //   npm run job:backup
 //   npm run job:audit
 //   npm run job:reminders
+//   npm run job:late-fines
 //   node src/scripts/runJob.js nightly-backup --force    # ignore another instance's lease
 require('dotenv').config();
 

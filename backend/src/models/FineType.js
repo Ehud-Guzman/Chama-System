@@ -14,8 +14,16 @@ const FineTypeSchema = new Schema(
     // Pre-set penalty for this type, e.g. Ksh 50 for Lateness — lets the
     // disciplinary officer just pick a type and a date, no amount to type in.
     defaultAmount: { type: Number, default: 0 },
+    // Which automatic rule owns this type, if any. `late_contribution` is the type
+    // jobs/lateFineJob issues for the §7.5 fine: it is looked up by this role first, so renaming
+    // the type — or re-pricing it under Settings → Fine types — never breaks the rule. Null for
+    // every type a person picks by hand.
+    autoRole: { type: String, default: null },
   },
   { timestamps: true }
 );
+
+// The automatic rules look their type up by role.
+FineTypeSchema.index({ autoRole: 1 });
 
 module.exports = model('FineType', FineTypeSchema);

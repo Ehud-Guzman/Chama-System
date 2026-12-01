@@ -6,6 +6,7 @@ import AddAdminForm from '../components/shared/AddAdminForm';
 import BackupPanel from '../components/shared/BackupPanel';
 import PassbookAccessPanel from '../components/shared/PassbookAccessPanel';
 import ReminderSettingsPanel from '../components/shared/ReminderSettingsPanel';
+import LateFinePanel from '../components/shared/LateFinePanel';
 import BackLink from '../components/shared/BackLink';
 import NavTile from '../components/shared/NavTile';
 import FineTypeManager from '../components/contributions/FineTypeManager';
@@ -31,6 +32,12 @@ const SECTIONS = [
     id: 'reminders',
     label: 'Reminders',
     hint: 'How often a member may be emailed about what he owes',
+    roles: ['super_admin', 'admin'],
+  },
+  {
+    id: 'latefines',
+    label: 'Late contribution fine',
+    hint: 'Charge a closed week nothing was paid in, once',
     roles: ['super_admin', 'admin'],
   },
   {
@@ -104,9 +111,9 @@ export default function AdminSettings() {
         <p className="text-xs font-semibold uppercase tracking-widest text-muted">Administration</p>
         <h1 className="mt-1 text-2xl font-bold">Settings</h1>
         <p className="mt-1 max-w-2xl text-sm leading-6 text-muted">
-          The group as members see it, how often members may be emailed about what they owe, the
-          fines the disciplinary officer picks from, the accounts that can sign in, and your own
-          password.
+          The group as members see it, how often members may be emailed about what they owe, what a
+          closed week nobody paid in costs, the fines the disciplinary officer picks from, the accounts
+          that can sign in, and your own password.
         </p>
       </header>
 
@@ -126,6 +133,11 @@ export default function AdminSettings() {
           {has('reminders') && (
             <div id="reminders" className="scroll-mt-24">
               <ReminderSettingsPanel />
+            </div>
+          )}
+          {has('latefines') && (
+            <div id="latefines" className="scroll-mt-24">
+              <LateFinePanel />
             </div>
           )}
           {has('fines') && (

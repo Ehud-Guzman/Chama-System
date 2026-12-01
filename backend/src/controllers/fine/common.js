@@ -46,6 +46,11 @@ function toFineJson(fine) {
     memberRegNumber: fine.memberId?.regNumber || null,
     issuedBy: fine.issuedBy?.name || null,
     voided: fine.deleted === true,
+    // The contribution week an automatic fine belongs to (§7.5), and whether it was charged by the
+    // system rather than issued by a person. Both are on the payload so a row can say "week 93 —
+    // charged automatically" instead of leaving the office to read the reason text.
+    weekNumber: Number.isInteger(fine.weekNumber) ? fine.weekNumber : null,
+    automatic: Boolean(fine.autoKey),
     // What has been paid against it, oldest first, so the screen can show the history under the
     // fine and offer to undo a payment keyed in by mistake. `index` is the payment's place on the
     // fine, which is how an undo names it. `source` says how it was paid: taken from his balance,

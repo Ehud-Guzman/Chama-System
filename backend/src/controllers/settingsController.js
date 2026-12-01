@@ -47,6 +47,8 @@ async function updateSettings(req, res, next) {
       cycleStartWeek,
       weekAnchorDate,
       autoSettleFines,
+      lateFineEnabled,
+      lateFineFromWeek,
       passbookPhoneCheck,
       twoFactorAuthEnabled,
       reminderMaxPerWeek,
@@ -142,6 +144,46 @@ async function updateSettings(req, res, next) {
         return res.status(400).json({ message: 'autoSettleFines must be true or false' });
       }
       settings.autoSettleFines = autoSettleFines;
+    }
+    // The automatic late-contribution fine (§7.5). Super admin only, and for a stronger reason than
+    // any switch above: this one charges members money with nobody pressing anything. The amount is
+    // not here — it is the "Late contribution" fine type's own, edited under Fine types, so the
+    // figure a screen shows and the figure the job charges are the same record.
+    if (lateFineEnabled !== undefined) {
+      if (req.user.role !== 'super_admin') {
+        return res.status(403).json({
+          message: 'Only the super admin can switch the automatic late-contribution fine on or off.',
+          field: 'lateFineEnabled',
+        });
+      }
+      if (typeof lateFineEnabled !== 'boolean') {
+        return res.status(400).json({ message: 'lateFineEnabled must be true or false' });
+      }
+      settings.lateFineEnabled = lateFineEnabled;
+    }
+    // The first week it may charge for. Blank is a real answer: "from the first week the cycle
+    // scores", i.e. the week after the opening week — which is where the carried-forward balance
+    // stops answering for the weeks and the members' own contributions begin.
+    if (lateFineFromWeek !== undefined) {
+      if (req.user.role !== 'super_admin') {
+        return res.status(403).json({
+          message: 'Only the super admin can say which week the automatic late-contribution fine starts from.',
+          field: 'lateFineFromWeek',
+        });
+      }
+      const text = String(lateFineFromWeek ?? '').trim();
+      if (text === '') {
+        settings.lateFineFromWeek = null;
+      } else {
+        const week = Number(text);
+        if (!Number.isInteger(week) || week < 1) {
+          return res.status(400).json({
+            message: 'The first week to fine must be a whole week number, like 93.',
+            field: 'lateFineFromWeek',
+          });
+        }
+        settings.lateFineFromWeek = week;
+      }
     }
     // Whether a member's passbook asks for his phone number as well as his ID. Super admin only, like
     // the switches around it: it changes what every member has to type to see his own money.

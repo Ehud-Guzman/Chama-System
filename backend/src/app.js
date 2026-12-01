@@ -11,6 +11,7 @@ const connectDB = require('./config/db');
 const { validateEnv } = require('./config/env');
 const { requestLogger, logEvent } = require('./middleware/requestLogger');
 const { seedDisciplinaryFineTypes } = require('./utils/seedDisciplinaryFineTypes');
+const { seedLateContributionFine } = require('./utils/seedLateContributionFine');
 const { seedLedgerTypes, seedGroupFunds } = require('./utils/ledgerTypes');
 const { ensureDocumentCategories } = require('./utils/documentCategories');
 const { backfillDeactivatedAt } = require('./utils/backfillDeactivatedAt');
@@ -348,6 +349,9 @@ if (require.main === module) {
 
   const boot = connectDB()
     .then(() => seedDisciplinaryFineTypes())
+  // The type the automatic late-contribution rule charges under, seeded with the §7.5 amount so a
+  // group that switches the rule on has it to charge with.
+  .then(() => seedLateContributionFine())
     .then(() => seedLedgerTypes())
     // The funds the group keeps: seeded so the go-live screen lists them all
     // without anybody typing ten fund names in.

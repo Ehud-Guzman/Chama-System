@@ -35,6 +35,11 @@ export function FineRow({ fine: f, onPay, onVoid, onUndo }) {
           </p>
           <p className="text-xs text-muted">
             {f.type || 'Fine'}
+            {f.automatic ? (
+              <span className="ml-1.5 rounded bg-canvas px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted">
+                automatic
+              </span>
+            ) : null}
             {f.reason ? ` · ${f.reason}` : ''} · {shortDate(f.date)}
           </p>
           <p className="amount mt-1 text-xs text-muted">

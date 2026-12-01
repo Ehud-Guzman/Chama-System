@@ -11,6 +11,7 @@
 
 const { listFines, finesSummary, exportFines, exportMemberFines } = require('./fine/read');
 const { createFine, paymentsToCheck, checkPayments, voidFine } = require('./fine/office');
+const { lateFinePreview, runLateFineNow } = require('./fine/late');
 const { settleFine, payMemberFines, memberFinePosition, undoFinePayment } = require('./fine/payments');
 
 module.exports = {
@@ -26,4 +27,6 @@ module.exports = {
   paymentsToCheck,
   checkPayments,
   voidFine,
+  lateFinePreview,
+  runLateFineNow,
 };

@@ -12,6 +12,8 @@ const {
   paymentsToCheck,
   checkPayments,
   voidFine,
+  lateFinePreview,
+  runLateFineNow,
 } = require('../controllers/fineController');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { periodLock } = require('../middleware/periodLock');
@@ -24,6 +26,11 @@ router.use(requireAuth);
 // voiding stay with the office, and only the office sees financial fines.
 router.get('/', requireRole('super_admin', 'admin', 'disciplinary'), listFines);
 router.get('/summary', requireRole('super_admin', 'admin', 'disciplinary'), finesSummary);
+// The automatic §7.5 late-contribution fine. The list is the job's own working, so an office can see
+// who it would catch; running it by hand is the super admin's alone, because it charges money.
+// Both are declared before the `/:id` routes below so `/late/...` can never be read as an id.
+router.get('/late/preview', requireRole('super_admin', 'admin'), lateFinePreview);
+router.post('/late/run', requireRole('super_admin'), runLateFineNow);
 router.get('/export', requireRole('super_admin', 'admin', 'disciplinary'), exportFines);
 router.get(
   '/member/:memberId/export',

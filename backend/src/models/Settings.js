@@ -76,6 +76,27 @@ const SettingsSchema = new Schema(
     // call, not a developer's, and because a deploy must never be able to change
     // figures on its own.
     autoSettleFines: { type: Boolean, default: false },
+    // The automatic late-contribution fine (§7.5): KES 50 for a closed week whose contribution
+    // was never paid.
+    //
+    // **OFF by default, and that is the point.** This is the only switch in the system that
+    // charges members money with nobody pressing anything, so a deploy carrying this code must
+    // change nothing until the committee decides it should. While it is off the nightly job still
+    // works out who would be fined and says so in its run record, which is how the office can see
+    // the rule before it is live (Settings → Late contribution fine, and
+    // `npm run job:late-fines`).
+    //
+    // On, it is charged once per member per week, under the "Late contribution" fine type
+    // (FineType.autoRole), for the weeks the ledger itself flags — a closed week with nothing paid
+    // in it, to a member below the group's money line (utils/reminderLimit). It is worked out every
+    // night after the week's Thursday has passed, and again whenever the system wakes.
+    lateFineEnabled: { type: Boolean, default: false },
+    // The first week the automatic fine may be charged for. Null means the first week the cycle
+    // actually scores — the week after the carried-forward opening week — so switching the rule on
+    // reaches back over every closed week of the cycle from there, which is what the group asked
+    // for, while the opening week's own money (already inside each member's carried-in balance)
+    // can never be fined. Set it to a later week to draw a line under the past.
+    lateFineFromWeek: { type: Number, default: null },
     // Whether a member's own passbook asks for the phone number registered on his record as well as
     // his ID. The ID is a number that is on a card and in other people's phones, so on its own it is
     // a weak door to a member's balance. Off by default and switched on by the super admin once the

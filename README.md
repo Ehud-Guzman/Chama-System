@@ -361,8 +361,20 @@ over money, and the API refuses them). Nobody can deactivate the super admin acc
   not anybody logged anything, it needs no entry, it can never be in arrears, and it is shown per
   member so each can see the total he has put into the Group's Tea Fund. That mirrors the paper
   ledger's "Previous + Weekly + Extra − Chai = Member Total". A closed NILL week is flagged for the
-  §7.5 KES 50 fine but never charged automatically — a fine has to be issued with its week and
-  reason. The baseline week is labelled as the opening week everywhere it appears — the week strip,
+  §7.5 KES 50 fine (the engine's `nillFineDue`, surfaced as `nillWeeksDueFine`), and the system can
+  **charge it**: once the super admin switches on Settings → Late contribution fine, the nightly
+  `late-contribution-fines` job (02:30 EAT, with catch-up) writes one fine per member-week under the
+  "Late contribution" fine type, from the first week the cycle scores — the week after the
+  carried-forward week, so the opening week's own money is never billed twice — to the last week that
+  closed. It is off by default and a deploy never starts charging by itself; while it is off the job
+  still reports who it would fine. Each fine carries `autoKey` = `late:<memberId>:<week>` under a
+  unique index, so a repeated run, two instances, or a night the server missed and a later night that
+  catches up all charge a member-week once, and a voided fine keeps its key so a waived week is never
+  re-issued. Above the group's money line nobody is fined, a week part-paid is arrears rather than a
+  fine, and a member who joined after a week closed (or left before it) is left out. The list on that
+  settings card is the job's own working, and `POST /api/fines/late/run` (super admin) charges what is
+  waiting without waiting for the night. The rule is `utils/lateFines`; `test/lateFines.test.js` pins
+  it. The baseline week is labelled as the opening week everywhere it appears — the week strip,
   the week table, the passbook's schedule and the weekly reconciliation — and it is excluded from
   the "weeks expected" figure on the performance report, along with the week still running, so
   neither can ever be counted against anybody. The rule lives in one place, `scoredWeeks()` in

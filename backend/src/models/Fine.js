@@ -48,6 +48,17 @@ const FineSchema = new Schema(
     issuedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     settlements: { type: [SettlementSchema], default: [] },
     deleted: { type: Boolean, default: false }, // void a wrongly-issued fine
+    // The key of a fine the system issued by itself — one per member per contribution week,
+    // e.g. `late:<memberId>:<week>` (utils/lateFines, jobs/lateFineJob). Unique and sparse, and
+    // deliberately with no default: a fine a person issued by hand leaves the field out entirely,
+    // so the index never sees the same "empty" value twice. The key is what makes the automatic
+    // rule safe to run every night and twice at once — a repeated run, two instances, or a night
+    // the server missed and a later night that catches up all end with each member-week fined
+    // once. A fine somebody voids keeps its key, so a week that was waived is never charged again.
+    autoKey: { type: String },
+    // The contribution week an automatic fine belongs to (§7.5). Null for a fine issued by hand,
+    // which is dated and reasoned but belongs to no week of the cycle.
+    weekNumber: { type: Number, default: null },
   },
   { timestamps: true }
 );
@@ -56,6 +67,10 @@ const FineSchema = new Schema(
 // disciplinary export makes.
 FineSchema.index({ memberId: 1, deleted: 1, remaining: 1 });
 FineSchema.index({ deleted: 1, date: -1 });
+// One automatic fine per member-week, enforced by the database rather than by the job's own
+// read-then-write: two runs racing would both see "no fine yet" and both write one.
+FineSchema.index({ autoKey: 1 }, { unique: true, sparse: true });
+FineSchema.index({ weekNumber: 1 });
 
 module.exports = model('Fine', FineSchema);
 module.exports.SETTLEMENT_SOURCES = SETTLEMENT_SOURCES;

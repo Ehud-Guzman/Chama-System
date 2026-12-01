@@ -20,6 +20,7 @@
     "job:backup": "node src/scripts/runJob.js nightly-backup",
     "job:audit": "node src/scripts/runJob.js audit-check",
     "job:reminders": "node src/scripts/runJob.js reminder-sweep",
+    "job:late-fines": "node src/scripts/runJob.js late-contribution-fines",
     "seed:constitution": "node src/scripts/seedConstitution.js",
     "seed:super-admin": "node src/scripts/seedSuperAdmin.js",
     "balances:restore": "node src/scripts/restoreOpeningBalances.js",
