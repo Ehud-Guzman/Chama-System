@@ -11,6 +11,7 @@ import FinesTab from './reports/FinesTab';
 import PerformanceTab from './reports/PerformanceTab';
 import MonthlyTab from './reports/MonthlyTab';
 import WeeklyTab from './reports/WeeklyTab';
+import StatementsTab from './reports/StatementsTab';
 
 async function downloadFile(url, filename, toast) {
   try {
@@ -32,6 +33,10 @@ export default function Reports() {
   // Whether this role may work a fine (issue, settle, void) rather than only read the
   // report — the same two roles the route guard and the API allow.
   const mayWorkFines = ['super_admin', 'admin'].includes(user?.role);
+  // Who may read the issued statements — the roles the report route allows. Re-sending one is an
+  // email to a member, so that is the narrower pair.
+  const mayReadStatements = ['super_admin', 'admin', 'treasurer'].includes(user?.role);
+  const maySendStatements = ['super_admin', 'admin'].includes(user?.role);
   const [tab, setTab] = useState("summary"); // summary | weekly | performance | monthly | fines | print
   const [summary, setSummary] = useState(null);
   const [performance, setPerformance] = useState(null);
@@ -137,9 +142,11 @@ export default function Reports() {
                   ? "Monthly totals"
                   : tab === "fines"
                     ? "Fines"
-                    : tab === "print"
-                      ? "Print a report"
-                      : "Weekly reconciliation"}
+                    : tab === "statements"
+                      ? "Issued statements"
+                      : tab === "print"
+                        ? "Print a report"
+                        : "Weekly reconciliation"}
           </h1>
         </div>
         <div className="flex gap-2">
@@ -222,6 +229,9 @@ export default function Reports() {
           ["performance", "Member performance"],
           ["monthly", "Monthly totals"],
           ["fines", "Fines"],
+          // Only the roles the report route allows see the tab: a secretary reading the group's
+          // figures is not shown a door that would refuse him.
+          ...(mayReadStatements ? [["statements", "Statements"]] : []),
           ["print", "Print a report"],
         ].map(([value, label]) => (
           <button
@@ -246,6 +256,12 @@ export default function Reports() {
 
       {tab === "print" && (
         <PrintReportPanel role={user?.role} weekNumber={summary?.thisWeek?.weekNumber} />
+      )}
+
+      {/* The statements the office has issued, kept as they were issued. "Sent" used to be the end
+          of the story; this tab is where the story can be checked, printed and repeated. */}
+      {tab === "statements" && mayReadStatements && (
+        <StatementsTab maySend={maySendStatements} />
       )}
 
       {tab === "fines" && (

@@ -302,15 +302,21 @@ export default function MemberSummaryCard({ admission, approvals, busy, children
           Statement Excel
         </button>
 
-        {/* His own copy, as a PDF, to the address on his record, for the period chosen below. */}
+        {/* His own copy, as a PDF: filed in Reports → Statements and emailed to the address on his
+            record, for the period chosen below. This is the button that leaves something behind —
+            the two above only save a file to this computer. */}
         <button
           type="button"
           onClick={emailStatement}
           disabled={emailing || !member.email}
-          title={member.email ? `Send to ${member.email}` : 'There is no email address on his record'}
+          title={
+            member.email
+              ? `File it in Reports and email it to ${member.email}`
+              : 'There is no email address on his record'
+          }
           className="min-h-11 rounded-lg border border-rule px-3 text-sm font-medium disabled:opacity-50"
         >
-          {emailing ? 'Sending…' : 'Email statement'}
+          {emailing ? 'Issuing…' : 'Issue statement'}
         </button>
 
         {/* Both statement buttons download whatever period is chosen here. The picker sits in the

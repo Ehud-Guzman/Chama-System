@@ -9,6 +9,7 @@
 //   member         one member's report and his monthly history
 //   fines          the fines report and its export
 //   print          the printable meeting report
+//   statements     the statements actually issued, kept as PDFs
 //
 // This file only gathers them, so every route and test that requires it keeps working.
 
@@ -19,6 +20,11 @@ const { monthly, exportMonthly } = require('./report/monthly');
 const { finesReport, exportFinesReport } = require('./report/fines');
 const { printReport } = require('./report/print');
 const { memberReport } = require('./report/member');
+const {
+  issuedStatements,
+  downloadIssuedStatement,
+  resendIssuedStatement,
+} = require('./report/statements');
 
 module.exports = {
   summary,
@@ -34,4 +40,7 @@ module.exports = {
   exportFinesReport,
   printReport,
   memberReport,
+  issuedStatements,
+  downloadIssuedStatement,
+  resendIssuedStatement,
 };

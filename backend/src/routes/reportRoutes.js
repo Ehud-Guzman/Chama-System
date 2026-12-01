@@ -13,9 +13,11 @@ const {
   exportFinesReport,
   printReport,
   memberReport,
+  issuedStatements,
+  downloadIssuedStatement,
+  resendIssuedStatement,
 } = require('../controllers/reportController');
 const { requireAuth, requireRole } = require('../middleware/auth');
-
 router.use(requireAuth, requireRole('super_admin', 'admin', 'treasurer', 'secretary'));
 
 router.get('/summary', summary);
@@ -37,5 +39,13 @@ router.get('/print', printReport);
 // Served from here rather than /api/members/:id so a secretary, who may read the
 // reports but not the member records, can open the same chart.
 router.get('/member/:id', memberReport);
+
+// The statements the office has issued. Read and re-sent by the roles that keep the register, not
+// by the whole of reports: a statement is one member's money, and the member-route guards already
+// draw that line (a secretary may read the group's figures, not one member's record).
+const mayReadStatements = requireRole('super_admin', 'admin', 'treasurer');
+router.get('/statements', mayReadStatements, issuedStatements);
+router.get('/statements/:id/pdf', mayReadStatements, downloadIssuedStatement);
+router.post('/statements/:id/email', mayReadStatements, resendIssuedStatement);
 
 module.exports = router;

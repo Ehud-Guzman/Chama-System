@@ -111,7 +111,9 @@ export default function MemberDetail() {
     setEmailing(true);
     try {
       const res = await api.post(`/api/members/${id}/statement/email${statementPeriod.query}`, {}, { timeout: 60000 });
-      toast(`Statement sent to ${res.data.to}`);
+      // Filed and emailed in one press, so the toast says both: the office needs to know where to
+      // find it again, not only that it left.
+      toast(`Statement issued to ${res.data.to} — it is in Reports → Statements`);
     } catch (err) {
       toast(apiMessage(err, 'Could not send the statement'), 'error');
     } finally {

@@ -7,8 +7,17 @@ const { renderMemberStatementPdf, memberStatementPdfBuffer } = require('../../ut
 const { sendWorkbook } = require('../../utils/xlsxExport');
 const { memberStatementSheets } = require('../../utils/memberStatement');
 const { resolvePeriod } = require('../../utils/statementPeriod');
-const { assertMailConfigured, cleanEmail, isValidEmail, buildStatementEmail, sendMail, mailFailure } = require('../../utils/mailer');
+const { assertMailConfigured, cleanEmail, buildStatementEmail, describeMailError, sendMail, mailFailure } = require('../../utils/mailer');
 const { logAudit } = require('../../utils/auditLogger');
+// The register of statements actually issued. A statement used to be an email and nothing else:
+// the office was told it had been sent, and there was no copy of it anywhere afterwards.
+const {
+  recordIssuedStatement,
+  markStatementEmail,
+  statementFileName,
+  statementSummary,
+  statementEmailRefusal,
+} = require('../../utils/statementRegister');
 const { buildPublicProfile } = require('./profile');
 
 // Renders a buildPublicProfile() result as a downloadable statement. Both formats
@@ -116,17 +125,12 @@ async function emailMemberStatement(req, res, next) {
     // The mail-not-set-up refusal first, in the sentence every sender uses.
     assertMailConfigured();
 
+    // The same two sentences the register's "Email it" button answers with
+    // (utils/statementRegister), so one member is never told two different things.
+    const refusal = statementEmailRefusal(member);
+    if (refusal) return res.status(400).json({ message: refusal });
+
     const address = cleanEmail(member.email);
-    if (!address || !isValidEmail(address)) {
-      return res.status(400).json({
-        message: `There is no usable email address on ${member.name}'s record. Add one (Edit), then send it.`,
-      });
-    }
-    if (member.emailNotifications === false) {
-      return res.status(400).json({
-        message: `${member.name} has switched email off, so the statement was not sent. He can still download it from his passbook.`,
-      });
-    }
 
     const read = readStatementPeriod(req, res);
     if (read.failed) return undefined;
@@ -146,9 +150,19 @@ async function emailMemberStatement(req, res, next) {
     const settings = await getOrCreateSettings();
     const profile = await buildPublicProfile(member, { self: true, period: read.period });
     const pdf = await memberStatementPdfBuffer(profile, settings.chamaName);
-    const slug = (profile.regNumber || profile.name || 'member').replace(/[^a-z0-9]+/gi, '-');
     const periodLabel = profile.period?.label || read.period?.label || '';
     const { subject, html, text } = buildStatementEmail({ chamaName: settings.chamaName, member, periodLabel });
+
+    // Filed before it is mailed. A statement the office has pressed "send" on is a statement it
+    // must be able to find again — and a provider that refuses the message must not take the
+    // document with it.
+    const record = await recordIssuedStatement({
+      member,
+      period: read.period,
+      pdf,
+      fileName: statementFileName(profile),
+      issuedBy: req.user,
+    });
 
     try {
       await sendMail({
@@ -156,20 +170,24 @@ async function emailMemberStatement(req, res, next) {
         subject,
         html,
         text,
-        attachments: [{ filename: `statement-${slug}.pdf`, content: pdf, contentType: 'application/pdf' }],
+        attachments: [{ filename: record.fileName, content: pdf, contentType: 'application/pdf' }],
       });
     } catch (err) {
+      // Kept on the register as a failed send, so Reports can say what happened rather than
+      // showing nothing at all.
+      await markStatementEmail(record, { status: 'failed', error: describeMailError(err), to: address });
       throw mailFailure(err);
     }
+    await markStatementEmail(record, { status: 'sent', to: address });
 
     await logAudit({
       action: 'create',
       entityType: 'Notification',
       entityId: member._id,
       performedBy: req.user._id,
-      after: { channel: 'email', kind: 'statement', to: address, subject, period: periodLabel || 'everything to date' },
+      after: { channel: 'email', kind: 'statement', to: address, subject, period: periodLabel || 'everything to date', statement: String(record._id) },
     });
-    res.json({ ok: true, to: address, period: periodLabel || null });
+    res.json({ ok: true, to: address, period: periodLabel || null, statement: statementSummary(record) });
   } catch (err) {
     next(err);
   }

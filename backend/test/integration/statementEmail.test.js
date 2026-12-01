@@ -35,6 +35,9 @@ let tokens = {};
 let withEmail;
 let noEmail;
 let optedOut;
+// A second member who can be emailed, so the register's own endpoints can be exercised without
+// spending the three-a-day allowance the rate-limit test above relies on.
+let second;
 const sent = [];
 let realFetch;
 
@@ -61,6 +64,7 @@ test.before(async () => {
   withEmail = await Member.create({ name: 'Mary Mailed', phone: '0712000201', regNumber: 'E/1', nationalId: '40000001', email: 'mary@example.com' });
   noEmail = await Member.create({ name: 'Nick NoMail', phone: '0712000202', regNumber: 'E/2', nationalId: '40000002' });
   optedOut = await Member.create({ name: 'Olive OptedOut', phone: '0712000203', regNumber: 'E/3', nationalId: '40000003', email: 'olive@example.com', emailNotifications: false });
+  second = await Member.create({ name: 'Pat Second', phone: '0712000204', regNumber: 'E/4', nationalId: '40000004', email: 'pat@example.com' });
 
   process.env.MAIL_API_PROVIDER = 'brevo';
   process.env.MAIL_API_KEY = 'test-key';
@@ -96,8 +100,8 @@ test.after(async () => {
 test('a statement is mailed as a real PDF to the address on his record, and the send is recorded', { skip }, async () => {
   const res = await post(`/api/members/${withEmail._id}/statement/email`, tokens.treasurer);
   assert.equal(res.status, 200, JSON.stringify(await res.clone().json()));
-  assert.equal((await res.json()).to, 'mary@example.com');
-
+  const payload = await res.json();
+  assert.equal(payload.to, 'mary@example.com');
   assert.equal(sent.length, 1);
   const body = sent[0].body;
   assert.deepEqual(body.to, [{ email: 'mary@example.com' }]);
@@ -111,6 +115,18 @@ test('a statement is mailed as a real PDF to the address on his record, and the 
   const entry = await AuditLog.findOne({ entityType: 'Notification', 'after.kind': 'statement' });
   assert.ok(entry, 'who sent what to whom is in the audit trail');
   assert.equal(entry.after.to, 'mary@example.com');
+
+  // The complaint this answers: the screen said "sent" and there was nowhere to see it. The
+  // statement is on the register, with its bytes, and the register is what Reports reads.
+  assert.ok(payload.statement?.id, 'the response names the statement it filed');
+  const IssuedStatement = require('../../src/models/IssuedStatement');
+  const record = await IssuedStatement.findById(payload.statement.id).select('+data');
+  assert.ok(record, 'the issued statement is on the register');
+  assert.equal(record.memberName, 'Mary Mailed');
+  assert.equal(record.email.status, 'sent');
+  assert.equal(record.email.to, 'mary@example.com');
+  assert.equal(record.data.slice(0, 4).toString(), '%PDF', 'the stored copy is the PDF that was sent');
+  assert.equal(record.size, record.data.length);
 });
 
 test('a period narrows what is mailed, and a bad one is refused before anything is sent', { skip }, async () => {
@@ -165,4 +181,36 @@ test('with mail not set up the refusal says so and nothing is attempted', { skip
     process.env.MAIL_API_PROVIDER = saved.p;
     process.env.MAIL_API_KEY = saved.k;
   }
+});
+
+test('the register lists the statement, downloads it as issued, and sends it again', { skip }, async () => {
+  const auth = (token) => ({ headers: { Authorization: `Bearer ${token}` } });
+
+  const issued = await post(`/api/members/${second._id}/statement/email`, tokens.treasurer);
+  assert.equal(issued.status, 200, JSON.stringify(await issued.clone().json()));
+  const { statement } = await issued.json();
+  assert.ok(statement?.id, 'the issue answers with the statement it filed');
+
+  const list = await realFetch(`${base}/api/reports/statements`, auth(tokens.treasurer));
+  assert.equal(list.status, 200);
+  const payload = await list.json();
+  const row = payload.statements.find((entry) => entry.id === statement.id);
+  assert.ok(row, 'the statement is on the register Reports reads');
+  assert.equal(row.email.status, 'sent');
+  assert.equal(row.downloadUrl, `/api/reports/statements/${statement.id}/pdf`);
+
+  const pdf = await realFetch(`${base}${row.downloadUrl}`, auth(tokens.admin));
+  assert.equal(pdf.status, 200);
+  assert.match(pdf.headers.get('content-type') || '', /application\/pdf/);
+  assert.equal(Buffer.from(await pdf.arrayBuffer()).slice(0, 4).toString(), '%PDF');
+
+  sent.length = 0;
+  const again = await post(`/api/reports/statements/${statement.id}/email`, tokens.admin);
+  assert.equal(again.status, 200, JSON.stringify(await again.clone().json()));
+  assert.equal((await again.json()).to, 'pat@example.com');
+  assert.equal(sent.length, 1, 'the stored PDF was sent again');
+
+  // A secretary may read the group's reports, but not one member's statement.
+  const refused = await realFetch(`${base}/api/reports/statements`, auth(tokens.secretary));
+  assert.equal(refused.status, 403);
 });
