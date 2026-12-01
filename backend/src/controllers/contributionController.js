@@ -2,6 +2,7 @@ const Contribution = require('../models/Contribution');
 const { isAfterToday } = require('../utils/futureDate');
 const Member = require('../models/Member');
 const ContributionType = require('../models/ContributionType');
+const IssuedReceipt = require('../models/IssuedReceipt');
 const { logAudit, snapshot } = require('../utils/auditLogger');
 const { sendWorkbook } = require('../utils/xlsxExport');
 const { getOrCreateSettings } = require('../utils/settings');
@@ -258,6 +259,7 @@ async function bulkCreateContributions(req, res, next) {
 
     const sharedNote = String(note || '').trim();
     const createdIds = [];
+    const createdRows = [];
     const skipped = [];
 
     for (const entry of entries) {
@@ -370,6 +372,7 @@ async function bulkCreateContributions(req, res, next) {
         }
 
         createdIds.push(contribution._id);
+        createdRows.push({ contribution, member, type });
       } catch (err) {
         // A single bad row (e.g. a duplicate-key race on entryClientId)
         // shouldn't sink contributions already logged for everyone else.
@@ -380,7 +383,29 @@ async function bulkCreateContributions(req, res, next) {
       }
     }
 
-    res.status(201).json({ created: createdIds.length, skipped });
+    // One numbered receipt per row that was posted — the paper each member walks away with. No
+    // statements: a grid of cells is one action by the office, and controllers/contributionDocuments
+    // says why that files receipts only. The money is already in, so nothing here can fail the batch.
+    const receiptProblems = [];
+    let receiptsIssued = 0;
+    for (const row of createdRows) {
+      const issued = await issuePaymentDocuments({
+        contribution: row.contribution,
+        member: row.member,
+        type: row.type,
+        issuedBy: req.user,
+        settings,
+        statement: false,
+      });
+      if (issued.receipt) receiptsIssued += 1;
+      if (issued.error) receiptProblems.push(`${row.member.name}: ${issued.error}`);
+    }
+
+    res.status(201).json({
+      created: createdIds.length,
+      skipped,
+      receipts: { issued: receiptsIssued, failed: receiptProblems.length },
+    });
   } catch (err) {
     next(err);
   }
@@ -459,6 +484,7 @@ async function deleteContribution(req, res, next) {
     }
     const before = snapshot(contribution);
 
+    let receiptsRemoved = 0;
     await withOptionalTransaction(async (session) => {
       contribution.deleted = true;
       await contribution.save({ session });
@@ -468,6 +494,13 @@ async function deleteContribution(req, res, next) {
       if (contribution.fineDeducted > 0) {
         await reverseFineSettlements(contribution._id, session);
       }
+      // And take its receipt with it, the same way a cancelled week and an undone
+      // repayment do. The number stays spent — a receipt is torn out of the book, not
+      // rewritten — but a register that still shows a receipt for money the books no
+      // longer hold is worse than a gap in the sequence: a member could come back with
+      // it and be told he never paid.
+      const removed = await IssuedReceipt.deleteOne({ contribution: contribution._id }, { session });
+      receiptsRemoved = removed.deletedCount || 0;
     });
 
     await logAudit({
@@ -476,9 +509,9 @@ async function deleteContribution(req, res, next) {
       entityId: contribution._id,
       performedBy: req.user._id,
       before,
-      after: snapshot(contribution),
+      after: { ...snapshot(contribution), receiptsRemoved },
     });
-    res.json({ ok: true });
+    res.json({ ok: true, receiptsRemoved });
   } catch (err) {
     next(err);
   }

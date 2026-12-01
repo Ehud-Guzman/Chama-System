@@ -146,7 +146,9 @@ test('the overview answers with health, what needs attention, the figures and th
   assert.ok(body.glance.members);
   assert.equal(body.controls.maintenance.enabled, false);
   assert.equal(body.controls.switches.membersAreaEnabled, true);
-  assert.equal(body.health.jobs.list.length, 3);
+  // The four scheduled jobs the system runs: backup, audit check, reminder sweep and the
+  // late-contribution fines.
+  assert.equal(body.health.jobs.list.length, 4);
   // A fresh database has taken no copy of the books: that is the first thing it should say.
   assert.ok(body.attention.some((item) => item.id === 'backup-never'));
 });

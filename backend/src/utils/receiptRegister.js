@@ -1,5 +1,7 @@
 const IssuedReceipt = require('../models/IssuedReceipt');
 const { logAudit } = require('./auditLogger');
+const { resolveSystemActor } = require('./systemActor');
+const { logEvent } = require('../middleware/requestLogger');
 
 // The register of receipts the office has issued: what was received, from whom, for which fund, and
 // the numbered paper the member walked away with.
@@ -82,6 +84,13 @@ function issuedReceiptFilter({ memberId = null, q = '' } = {}) {
 
 // Files one receipt. The figures are copied out of the payment at the moment it is filed, so the
 // register row — not the payment — is what the page is drawn from afterwards.
+//
+// `issuedBy` is the person who took the money, and it is printed on nothing: it is the trail that
+// records the issue. When there is no such person — a run that files pages for payments already on
+// the books (utils/receiptBackfill) — the entry is credited to `auditedAs`, or failing that to the
+// account that owns the system (utils/systemActor), so the register is never a set of papers nobody
+// can account for. A database with no accounts at all is the one case where there is nobody to name,
+// and then the issue is reported in the request log rather than written as an entry with no actor.
 async function recordIssuedReceipt({
   contribution,
   member,
@@ -95,6 +104,7 @@ async function recordIssuedReceipt({
   note = '',
   paidAt,
   issuedBy = null,
+  auditedAs = null,
 }) {
   const record = await IssuedReceipt.create({
     contribution: contribution._id || contribution,
@@ -115,13 +125,19 @@ async function recordIssuedReceipt({
   });
 
   // The trail records the issue: which number, for whom, for how much.
-  await logAudit({
-    action: 'create',
-    entityType: 'IssuedReceipt',
-    entityId: record._id,
-    performedBy: issuedBy ? issuedBy._id : null,
-    after: receiptSummary(record.toObject ? record.toObject() : record),
-  });
+  const performer =
+    issuedBy || auditedAs || (await resolveSystemActor().catch(() => null));
+  if (performer) {
+    await logAudit({
+      action: 'create',
+      entityType: 'IssuedReceipt',
+      entityId: record._id,
+      performedBy: performer._id || performer,
+      after: receiptSummary(record.toObject ? record.toObject() : record),
+    });
+  } else {
+    logEvent('receipt_not_audited', { receipt: record.receiptNo, member: String(member._id) }, 'error');
+  }
 
   return record;
 }

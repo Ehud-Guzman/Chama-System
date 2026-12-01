@@ -4,8 +4,10 @@ const Member = require('../models/Member');
 const Expense = require('../models/Expense');
 const Contribution = require('../models/Contribution');
 const ContributionType = require('../models/ContributionType');
+const IssuedReceipt = require('../models/IssuedReceipt');
 const Counter = require('../models/Counter');
 const { logAudit, snapshot } = require('../utils/auditLogger');
+const { logEvent } = require('../middleware/requestLogger');
 const { toMoney } = require('../utils/money');
 const { isAfterToday } = require('../utils/futureDate');
 const { toEatDateString, parseEatDate } = require('../utils/weekCycle');
@@ -15,6 +17,7 @@ const { withOptionalTransaction } = require('../utils/fineAllocation');
 const { approvalProblem } = require('../utils/expenseApproval');
 const { validateTerms, splitRepayment, principalRepaidBy, standing } = require('../utils/loanMath');
 const { overdrawn, overdrawRefusal, withExpenseLock, ensureLock } = require('./expenseController');
+const { issuePaymentDocuments } = require('./contributionDocuments');
 
 // Loans to members, out of a loan fund.
 //
@@ -307,6 +310,11 @@ async function recordRepayment(req, res, next) {
     const when = parseEatDate(toEatDateString(paidOn));
     const requestId = String(clientRequestId || '').slice(0, 100);
 
+    // The interest this repayment books is written as a contribution (it is the group's income), so it
+    // is a payment like any other and carries a receipt number like any other. Captured here because
+    // the receipt is filed after the money is committed, outside the transaction.
+    let interestDue = null;
+
     const result = await withOptionalTransaction(async (session) => {
       const loan = await Loan.findById(req.params.id).session(session || null);
       if (!loan) throw new LoanError(404, 'Loan not found');
@@ -340,6 +348,7 @@ async function recordRepayment(req, res, next) {
           { session }
         );
         contributionId = row._id;
+        interestDue = row;
       }
 
       loan.repayments.push({ amount: n, principalPart: split.principalPart, interestPart: split.interestPart, date: when, method, note: String(note || '').trim(), recordedBy: req.user._id, contributionId, requestId });
@@ -365,7 +374,35 @@ async function recordRepayment(req, res, next) {
       await logAudit({ action: 'update', entityType: 'Loan', entityId: result.loan._id, performedBy: req.user._id, before: result.before, after: snapshot(result.loan) });
     }
     const populated = await populateAll(Loan.findById(result.loan._id)).lean();
-    res.status(result.replay ? 200 : 201).json({ loan: present(populated, { detail: true }), ...(result.split ? { split: result.split } : {}), ...(result.replay ? { replay: true } : {}) });
+
+    // The receipt for the interest this repayment booked, filed after the money is in and written so
+    // it can never fail the repayment: a screen that has just told the member his payment landed must
+    // not turn into an error because a page could not be drawn.
+    let receipt = null;
+    if (!result.replay && interestDue) {
+      try {
+        const [member, fund] = await Promise.all([
+          Member.findById(interestDue.memberId),
+          ContributionType.findById(interestDue.typeId),
+        ]);
+        if (member) {
+          const issued = await issuePaymentDocuments({
+            contribution: interestDue,
+            member,
+            type: fund,
+            issuedBy: req.user,
+            // The repayment is the event, not the statement: filing a fresh statement here would
+            // reissue the member's whole ledger off the back of one interest entry.
+            statement: false,
+          });
+          receipt = issued.receipt || null;
+        }
+      } catch (err) {
+        logEvent('loan_receipt_failed', { loan: String(result.loan._id), error: err.message }, 'error');
+      }
+    }
+
+    res.status(result.replay ? 200 : 201).json({ loan: present(populated, { detail: true }), ...(result.split ? { split: result.split } : {}), ...(receipt ? { receipt } : {}), ...(result.replay ? { replay: true } : {}) });
   } catch (err) {
     if (err instanceof LoanError) return refuse(res, err);
     next(err);
@@ -400,6 +437,10 @@ async function undoLastRepayment(req, res, next) {
       }
       if (removed.contributionId) {
         await Contribution.updateOne({ _id: removed.contributionId }, { $set: { deleted: true } }, { session });
+        // The receipt filed for that interest goes with it: the payment it acknowledged is no longer on
+        // the books, and a register still showing its number would be the one thing the office could
+        // not explain at a meeting.
+        await IssuedReceipt.deleteOne({ contribution: removed.contributionId }, { session });
       }
       loan.status = 'active';
       loan.clearedAt = null;

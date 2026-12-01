@@ -31,6 +31,7 @@ const Loan = require('../../src/models/Loan');
 const Expense = require('../../src/models/Expense');
 const Contribution = require('../../src/models/Contribution');
 const ContributionType = require('../../src/models/ContributionType');
+const IssuedReceipt = require('../../src/models/IssuedReceipt');
 const AuditLog = require('../../src/models/AuditLog');
 const Settings = require('../../src/models/Settings');
 const { invalidateSettings } = require('../../src/utils/settings');
@@ -194,10 +195,23 @@ test('each repayment gives principal back and records only the interest as incom
   assert.equal(interest.amount, 250);
   assert.equal(String(interest.memberId), String(borrower._id));
 
+  // The interest is money the group received, written as a contribution — so it is a payment like any
+  // other: it carries a receipt number, and the register has the page that number belongs to.
+  assert.match(String(interest.receiptNo), /^R-\d{5}$/, 'the interest should carry a receipt number');
+  assert.equal(res.body.receipt.receiptNo, interest.receiptNo, 'the answer names the receipt that was filed');
+  const filed = await IssuedReceipt.findOne({ contribution: interest._id });
+  assert.ok(filed, 'the receipt for that interest should be on the register');
+  assert.equal(filed.receiptNo, interest.receiptNo);
+  assert.equal(filed.amount, 250);
+  assert.equal(String(filed.member), String(borrower._id));
+  assert.equal(filed.typeName, fund.name, 'the receipt says which fund the interest went into');
+
   // The same submit sent again is the same payment.
   const again = await call('POST', `/api/loans/${loan._id}/repayments`, { body: { amount: 2750, date: daysAgo(0), clientRequestId: 'pay-1' } });
   assert.equal(again.status, 200);
   assert.equal(again.body.replay, true);
+  assert.equal(again.body.receipt, undefined, 'a replay files nothing new');
+  assert.equal(await IssuedReceipt.countDocuments({ contribution: interest._id }), 1, 'and files no second receipt');
   assert.deepEqual(await books(), now, 'a replay moved nothing');
 
   // More than is owed, and nonsense, are refused with the figure.
@@ -238,6 +252,14 @@ test('taking the last repayment back puts every figure where it was', { skip }, 
   assert.equal(back.onLoan, r2(cleared.onLoan + 7500));
   assert.equal(back.netBalance, r2(cleared.netBalance - 750), 'the interest it recorded is gone again');
   assert.equal(await Contribution.countDocuments({ note: /Loan LN-0001 interest/, deleted: false }), 1);
+  // The receipt filed for the interest that was just taken back goes with it: nothing on the register
+  // may acknowledge money the books no longer hold.
+  const takenBack = await Contribution.find({ note: /Loan LN-0001 interest/, deleted: true }).select('_id');
+  assert.equal(
+    await IssuedReceipt.countDocuments({ contribution: { $in: takenBack.map((row) => row._id) } }),
+    0,
+    'the receipt for the interest taken back should be gone too'
+  );
 
   // Again, back to the start: then nothing is left to take back.
   assert.equal((await call('DELETE', `/api/loans/${loan._id}/repayments/last`)).status, 200);

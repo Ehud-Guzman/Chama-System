@@ -314,6 +314,33 @@ test('the contributions endpoint issues the same two documents as the ledger scr
 });
 
 // ---------------------------------------------------------------------------------
+// A payment taken back out takes its receipt with it
+// ---------------------------------------------------------------------------------
+
+test('deleting a payment takes its receipt out of the register, and says what it took', { skip }, async () => {
+  const created = await (await payments(nick._id, { amount: 500 })).json();
+  const receiptNo = created.entry.receiptNo;
+  assert.equal(await IssuedReceipt.countDocuments({ contribution: created.entry._id }), 1);
+
+  const res = await api('DELETE', `/api/contributions/${created.entry._id}`);
+  const body = await res.json();
+  assert.equal(res.status, 200, JSON.stringify(body));
+  assert.equal(body.receiptsRemoved, 1, 'the delete reports the receipt it took with it');
+
+  // The number stays spent — a receipt is torn out of the book, never re-used — but the register no
+  // longer shows a receipt for money the books have given back. The same rule as a cancelled week and
+  // an undone repayment.
+  assert.equal(await IssuedReceipt.countDocuments({ contribution: created.entry._id }), 0);
+  const register = await (await api('GET', `/api/reports/receipts?q=${receiptNo}`)).json();
+  assert.equal(register.receipts.length, 0, 'nothing is left on the register for the reversed money');
+
+  // And the number it used is not handed out again: the next payment continues after it.
+  const next = await (await payments(nick._id, { amount: 500 })).json();
+  assert.notEqual(next.entry.receiptNo, receiptNo);
+  assert.ok(next.entry.receiptNo > receiptNo, 'the book moves forward even where a number was spent');
+});
+
+// ---------------------------------------------------------------------------------
 // A member who cannot be emailed
 // ---------------------------------------------------------------------------------
 

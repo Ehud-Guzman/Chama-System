@@ -78,10 +78,14 @@ test('the count survives a new store over the same database, which is what a res
 });
 
 test('a window that is over starts again at one', { skip }, async () => {
-  const store = make('expiry', 150);
+  // A one-second window rather than a few hundred milliseconds: the count is kept in the database, so
+  // two increments are two round trips, and on a machine running the whole suite at once those can
+  // straddle a tighter window and the second hit legitimately starts a new one. The property under
+  // test — a window that has passed starts again at one — is the same at a second as at 150ms.
+  const store = make('expiry', 1000);
   assert.equal((await store.increment('k')).totalHits, 1);
   assert.equal((await store.increment('k')).totalHits, 2);
-  await new Promise((resolve) => setTimeout(resolve, 250));
+  await new Promise((resolve) => setTimeout(resolve, 1200));
   assert.equal((await store.increment('k')).totalHits, 1);
 });
 

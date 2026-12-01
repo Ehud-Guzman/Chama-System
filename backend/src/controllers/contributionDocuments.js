@@ -69,7 +69,23 @@ async function issuePaymentDocuments(options) {
   }
 }
 
-async function issueDocuments({ contribution, member, type, issuedBy = null, settings = null, mail = true }) {
+// `statement: false` is the receipt-only mode, for the payments that arrive in dozens at once.
+//
+// A week collected from the whole group, or a batch typed into the logging grid, is one action by the
+// office but one payment per member — so every row gets its own receipt, and none of them gets a
+// statement. A statement is the ledger to date for one member, filed and emailed when he hands money
+// over at the counter; drawing thirty-two of them inside one request would hold the treasurer's screen
+// for a minute and write thirty-two emails nobody asked for. What those rows need is the paper that
+// proves what each member handed over, and that is the receipt.
+async function issueDocuments({
+  contribution,
+  member,
+  type,
+  issuedBy = null,
+  settings = null,
+  mail = true,
+  statement = true,
+}) {
   const result = { receipt: null, statement: null, email: { status: 'not_sent', to: '', error: '' }, error: '' };
   const problems = [];
 
@@ -102,25 +118,27 @@ async function issueDocuments({ contribution, member, type, issuedBy = null, set
   }
 
   // ---------------------------------------------------------------- the statement
-  try {
-    const issued = await issueFiledStatement({
-      member,
-      period: null,
-      issuedBy,
-      note: statementNote(receiptNo, contribution),
-    });
-    result.statement = statementSummary(issued.record.toObject ? issued.record.toObject() : issued.record);
-    if (mail) {
-      result.email = queueStatementEmail({
-        record: issued.record,
-        pdf: issued.pdf,
+  if (statement) {
+    try {
+      const issued = await issueFiledStatement({
         member,
-        settings: resolved,
-        send: automaticStatementEmails(),
+        period: null,
+        issuedBy,
+        note: statementNote(receiptNo, contribution),
       });
+      result.statement = statementSummary(issued.record.toObject ? issued.record.toObject() : issued.record);
+      if (mail) {
+        result.email = queueStatementEmail({
+          record: issued.record,
+          pdf: issued.pdf,
+          member,
+          settings: resolved,
+          send: automaticStatementEmails(),
+        });
+      }
+    } catch (err) {
+      problems.push(`the statement could not be filed (${err.message})`);
     }
-  } catch (err) {
-    problems.push(`the statement could not be filed (${err.message})`);
   }
 
   if (problems.length) {

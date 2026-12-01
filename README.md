@@ -134,6 +134,7 @@ money dated before the cycle opens is credited to the opening week.
 | `npm run seed:constitution -- --confirm-write` | Copies the constitution into the database (then the file can leave git). `--from=/path` seeds from a copy kept outside the repository |
 | `npm run check:national-ids` | Reports duplicate/blank/free-text IDs. Exit code 1 on duplicates — a unique index cannot build while two members share a number, and the gate refuses both |
 | `npm run audit:prune -- --days=730 --confirm-write` | Trims the audit trail to a retention window. Dry run without `--confirm-write`; the prune itself is recorded in what remains |
+| `npm run receipts:backfill` · `-- --apply` | Gives the payments that predate receipts their numbers (oldest first) and files the page for every numbered payment that has none. Dry run by default and never renumbers; stops if numbers already exist and older payments turn up, unless `--apply --force` |
 | `npm run balances:restore` · `ledger:clear-contributions` · `ledger:reset-to-paper` | The destructive ones that remain. Both dry-run by default, both back up to `backend/data/` (gitignored), both write a `System` audit entry naming the operator (`--by=<email>`, or the earliest super admin) |
 | `node scripts/reportMoneyLine.js` · `node scripts/verifyLedgerFigures.js` | The two read-only checks to reach for when the figures are argued about — a balance in a meeting, or an email somebody says was sent to the wrong member. Neither writes anything, builds an index, creates a Settings row or sends anything. The first prints every member's held money, what he owes, his fines, whether he is told about any of it and why (the money line included); the second recomputes each member the long way — carried in + what he paid since the cycle opened − tea — and compares it with the engine, member by member, so "the system says X" can be answered with "and a plain sum of the documents says the same". `--rows` on the second lists every shilling logged since the books opened with the week it belongs to; `--member=<part of a name>` narrows it to one member |
 
@@ -867,6 +868,48 @@ minute approved it, in its own **Approved in** box (separate from the voucher nu
 above the limit, on create and when a correction raises an amount past it; shown on the list and in the
 workbook. It does not decide whether the approval was real; it makes sure somebody wrote down which one
 it was, so it can be found in the minutes.
+
+### Numbered receipts
+
+Every payment is acknowledged with a numbered receipt — `R-00001`, `R-00002`, … — and the number is
+minted where the payment is written, inside its transaction, by an atomic counter (`utils/receiptNumber`).
+It is never re-used and never reissued: an edit to the amount keeps it, and a payment that is taken back
+out leaves a gap in the book rather than handing the same number to different money. A gap can be
+explained; two receipts with one number cannot.
+
+A numbered receipt always has a filed page beside it. That holds on **every** path money comes in by, and
+it is the rule this implementation is held to on every group's installation:
+
+| how the money arrived | receipt | statement |
+| --- | --- | --- |
+| a payment logged at the counter or in the member panel | one, filed, the statement emailed | one, filed |
+| a week collected for the whole group (`POST /api/ledger/collect-week`) | one per row — weekly and tea are two payments | none: thirty-two statements in one request would hold the screen and email thirty-two people who did not ask |
+| a batch typed into the logging grid (`POST /api/contributions/bulk`) | one per cell | none, same reason |
+| the interest booked by a loan repayment | one | none: the repayment is the event, not a fresh whole statement |
+| the pages filed for payments that predate receipts (`npm run receipts:backfill`) | one per payment | none, and no email |
+
+Receipts are best-effort on all of these: the money is committed first, so a page that cannot be drawn
+comes back as `{ issued, failed }` (or `receipts: { issued, failed }`) and a line in the request log — it
+never fails the request that took the money.
+
+**Undo takes the receipt with it.** Deleting a payment (`DELETE /api/contributions/:id`, which answers
+`{ ok: true, receiptsRemoved }`), cancelling a collected week (`DELETE /api/ledger/collect-week`, which
+answers `{ removed, receiptsRemoved }`) and taking back a loan repayment all delete the receipt rows for
+the money being reversed. The number stays spent. A register that still shows a receipt for money the
+books have given back is worse than a gap in the sequence: a member could come back holding it and be
+told he never paid.
+
+**Books that predate receipts.** `npm run receipts:backfill` (dry run by default, `--apply` to write) does
+the two jobs the arrival of receipts leaves behind: it numbers the payments that have none, oldest first
+by payment date so the book reads like a book, and it files the page for payments that were numbered but
+never had one filed. It never renumbers a payment that already has a number — somebody may be holding
+that paper — so if numbers exist and older payments turn up afterwards, the run stops and says so
+(`--apply --force` numbers them after the existing ones instead, which is honest but reads out of date
+order). Soft-deleted payments are left alone. Running it twice changes nothing the second time. It reads
+the group's own Settings and its own counter, so it is the same command on this group's books and on the
+next group's, which starts at `R-00001` on its first payment. The pages it files are dated the day the
+money came in, carry no name in the "received by" line, and are credited on the audit trail to the
+account that owns the system.
 
 ### Emailed statements
 

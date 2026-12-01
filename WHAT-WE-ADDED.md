@@ -2902,6 +2902,70 @@ THE ATTENDANCE REGISTER A MEETING IS SIGNED ON (30 NOV 2026)
   Not looked at: the sheet coming out of a printer. The PDF and every word on it were read back, not paper;
   the button row was compiled and built clean, but not looked at on a phone.
 
+A RECEIPT NUMBER ALWAYS HAS A PAGE BESIDE IT - ON EVERY WAY MONEY COMES IN, AND THE UNDO TAKES IT BACK
+=======================================================================================================
+
+  What it was. Receipts existed, and they were right on the one path they were written on: a payment
+  logged at the counter minted R-000NN, filed the page and mailed the statement. The other ways money
+  arrives had been added one at a time and each had stopped short - a week collected for the whole group
+  filed nothing, a batch typed into the logging grid filed nothing, the interest booked by a loan
+  repayment filed nothing, and taking a payment back out left its receipt behind on the register, so a
+  member could come back holding a receipt for money the books had already given back.
+
+  What it does now. One rule, held on every path: a number that is minted has a page filed beside it, and
+  money that is reversed takes its page with it. Nothing about how the money is logged changed; the
+  receipt work is added after the money is committed, so a page that cannot be drawn is reported as a
+  count (`receipts: { issued, failed }`, or `{ issued, failed }` where the route answers in that shape)
+  and a line in the request log - it never fails the request that took the money.
+
+    - the logging grid (`POST /api/contributions/bulk`): one receipt per cell, no statements and no
+      emails - a batch is one office action over thirty members, and thirty-two statements in one
+      request would hold the screen and mail people who did not ask.
+    - collecting the week (`POST /api/ledger/collect-week`): one per row, so a member who pays weekly and
+      tea in the same week holds two receipts for two payments, and the response says what was filed.
+    - the interest a loan repayment books (`POST /api/loans/:id/repayments`): a receipt for the payment
+      the member made, no fresh whole statement.
+    - undo: `DELETE /api/contributions/:id` now deletes the payment's receipt inside the same
+      transaction and answers `{ ok: true, receiptsRemoved }`; `DELETE /api/ledger/collect-week` answers
+      `{ removed, receiptsRemoved }`; taking a repayment back does the same. The number stays spent - a
+      gap in the book can be explained, two receipts with one number cannot - and each removal is on the
+      audit trail. This is the part that had to be fixed last: a single payment deleted from the ledger
+      was the one undo that left its receipt standing, which made one-off deletes behave differently
+      from undoing a whole week.
+
+  Books that predate receipts. A group that has been keeping the books in this system for months has
+  payments with no numbers and numbers with no page. `npm run receipts:backfill` does both jobs and is a
+  dry run until `--apply`: it numbers the payments that have none, oldest first by payment date, and it
+  files the page for every numbered payment that has none. It never renumbers a payment that already has
+  a number, because somebody may be holding that paper - so when numbers exist and older unnumbered
+  payments turn up after them, the run stops and says so, and `--apply --force` numbers them after the
+  existing ones instead (honest, and out of date order). Soft-deleted payments are left unnumbered. The
+  second run changes nothing. The pages carry the day the money came in, no name in the "received by"
+  line, and are credited on the audit trail to the account that owns the system rather than to no one.
+
+  Why it is the same on every group's books. The number comes from an atomic counter inside the same
+  transaction that writes the payment, and the page comes from the payment row, so a new group's first
+  payment is R-00001 whatever the counter starts at and the backfill reads each group's own counter and
+  its own settings. Nothing in this work names a group, a member, a week or a figure.
+
+  backend: controllers/contributionController.js (bulk and the single delete), controllers/ledger/week.js,
+  controllers/loanController.js, controllers/contributionDocuments.js, utils/receiptRegister.js
+  (`recordIssuedReceipt` takes `auditedAs`, and a receipt that resolves to no performer logs a
+  `receipt_not_audited` error event rather than writing an audit entry with nobody's name on it),
+  utils/receiptBackfill.js (NEW - the two jobs as functions, shared with the script),
+  scripts/backfillReceipts.js (NEW) - npm run receipts:backfill. tests:
+  test/integration/receiptBackfill.test.js (NEW - 6 checks: the empty book, oldest-first numbering with a
+  page per payment and payment/receipt parity, the second run doing nothing, an existing number kept and
+  its page filed under it, the out-of-order refusal and what `--force` does instead, a soft-deleted
+  payment staying unnumbered - all of it asserted on the audit trail as well),
+  test/integration/batchReceipts.test.js (NEW), test/integration/paymentDocuments.test.js (the delete now
+  reports `receiptsRemoved: 1`, the register comes back empty and the next number carries on),
+  test/integration/loans.test.js and test/integration/superAdmin.test.js (its job count caught up with the
+  fourth scheduled job, the late-contribution fines).
+
+  Not looked at: the filed pages on paper, and a real backfill against the live books - that is run first
+  as the dry run, read, and only then applied.
+
 END OF DOCUMENT
 ===============
 
