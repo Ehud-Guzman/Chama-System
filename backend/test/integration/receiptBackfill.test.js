@@ -194,21 +194,35 @@ test('a payment numbered where it was written but never filed keeps its number',
   assert.equal(toEatDateString(row.paidAt), '2025-05-02');
 });
 
-test('an older payment found after numbering began stops the run, unless it is forced', { skip }, async () => {
+test('an older payment found after numbering began stops the numbering, unless it is forced', { skip }, async () => {
   // The state every group after the first one starts from: receipts were switched on, numbers were
   // handed out, and then a payment from before that turns up. Numbering it now cannot be done in date
   // order without renumbering paper somebody may be holding.
   await writeRaw([{ memberId: alice._id, amount: 500, date: parseEatDate('2024-06-01'), note: 'Found at the back' }]);
 
+  // A numbered payment whose page was never filed — what the batch paths used to leave behind — so the
+  // run has something to file while the numbering question is open.
+  const torn = await IssuedReceipt.findOne({}).lean();
+  await IssuedReceipt.deleteOne({ _id: torn._id });
+  assert.equal(await IssuedReceipt.countDocuments({}), 3);
+
+  // The dry run says it is going to stop, rather than saying it afterwards.
+  const dry = await backfillReceipts({ apply: false });
+  assert.match(dry.refusal, /already carry a receipt number/, 'the dry run reports the refusal');
+
   const refused = await backfillReceipts({ apply: true });
   assert.match(refused.refusal, /already carry a receipt number/);
-  assert.deepEqual(refused.numbered, [], 'nothing is written on a refusal');
+  assert.deepEqual(refused.numbered, [], 'no number is written on a refusal');
   assert.equal(
     await Contribution.countDocuments({ note: 'Found at the back', receiptNo: { $exists: true } }),
     0,
     'the older payment is left as it was'
   );
+  // The pages are a separate job and are still filed: a number with nothing behind it is the gap this
+  // command exists to close, and it does not depend on how the old payments are numbered.
+  assert.equal(refused.receiptsFiled.length, 1, 'the page that was missing is filed anyway');
   assert.equal(await IssuedReceipt.countDocuments({}), 4);
+  assert.ok(await IssuedReceipt.findOne({ receiptNo: torn.receiptNo }).lean(), 'and under its own number');
 
   const forced = await backfillReceipts({ apply: true, force: true });
   assert.deepEqual(forced.numbered.map((row) => row.receiptNo), ['R-00005'], 'it continues after the last number');

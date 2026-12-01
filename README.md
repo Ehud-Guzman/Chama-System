@@ -903,9 +903,12 @@ told he never paid.
 the two jobs the arrival of receipts leaves behind: it numbers the payments that have none, oldest first
 by payment date so the book reads like a book, and it files the page for payments that were numbered but
 never had one filed. It never renumbers a payment that already has a number — somebody may be holding
-that paper — so if numbers exist and older payments turn up afterwards, the run stops and says so
-(`--apply --force` numbers them after the existing ones instead, which is honest but reads out of date
-order). Soft-deleted payments are left alone. Running it twice changes nothing the second time. It reads
+that paper — so if numbers exist and older payments turn up afterwards, it stops the numbering and says
+so, in the dry run as well as the real one (`--apply --force` numbers them after the existing ones
+instead, which is honest but reads out of date order). A refusal stops the numbering only: the pages for
+payments that already carry a number are filed anyway, because a number with nothing behind it is the
+gap the command exists to close, and how the old payments are numbered is a separate decision. Soft-deleted
+payments are left alone. Running it twice changes nothing the second time. It reads
 the group's own Settings and its own counter, so it is the same command on this group's books and on the
 next group's, which starts at `R-00001` on its first payment. The pages it files are dated the day the
 money came in, carry no name in the "received by" line, and are credited on the audit trail to the

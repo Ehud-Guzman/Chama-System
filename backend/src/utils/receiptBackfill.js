@@ -84,20 +84,22 @@ async function backfillReceipts({ apply = false, force = false } = {}) {
     failures: [],
   };
 
-  if (!apply) return result;
-
-  // Out-of-order numbering is a decision, not an accident.
+  // Out-of-order numbering is a decision, not an accident, and it is worked out before the dry run
+  // returns: a run that is going to stop says so before the office presses it, not after.
   if (existingNumbers > 0 && pending.length > 0 && !force) {
     result.refusal =
       `${existingNumbers} payment(s) already carry a receipt number, so the ${pending.length} ` +
       'older payment(s) can no longer be numbered in date order without renumbering a receipt ' +
       'somebody may be holding. Run with --force to number the older payments after the existing ' +
       'ones instead (they will appear in the register out of date order).';
-    return result;
   }
 
-  // Job 1: the numbers.
-  for (const row of pending) {
+  if (!apply) return result;
+
+  // Job 1: the numbers — unless the refusal above stands. A refusal stops the numbering, never the
+  // pages: a numbered payment with no page is the gap the office is here to close, and whether the
+  // old payments are numbered out of order afterwards is a separate decision.
+  for (const row of result.refusal ? [] : pending) {
     const receiptNo = await nextReceiptNo();
     try {
       await Contribution.updateOne({ _id: row._id }, { $set: { receiptNo } });

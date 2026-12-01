@@ -47,18 +47,26 @@ async function main() {
   }
 
   if (result.refusal) {
-    console.log(`\nStopped: ${result.refusal}`);
-    await mongoose.disconnect();
-    process.exit(1);
+    // Says what will happen rather than what did: on a dry run this is the warning, on an applied run
+    // it is the numbering that was left undone while the pages were still filed.
+    console.log(`\nNumbering stopped: ${result.refusal}`);
   }
 
   if (!apply) {
     const total = result.pending.length + result.unfiled.length;
-    console.log(
-      total
-        ? `\nNothing written. Add --apply to number ${result.pending.length} payment(s) and file ${result.unfiled.length + result.pending.length} receipt(s).`
-        : '\nNothing to do.'
-    );
+    if (!total && !result.refusal) {
+      console.log('\nNothing to do.');
+    } else if (result.refusal) {
+      console.log(
+        `\nNothing written. A run with --apply would file ${result.unfiled.length} receipt(s) and ` +
+          'number nothing: the numbers above are waiting on that decision.'
+      );
+    } else {
+      console.log(
+        `\nNothing written. Add --apply to number ${result.pending.length} payment(s) and file ` +
+          `${result.unfiled.length + result.pending.length} receipt(s).`
+      );
+    }
     await mongoose.disconnect();
     return;
   }
@@ -69,6 +77,8 @@ async function main() {
     for (const failure of result.failures) console.log(`  ${failure.id} ${failure.receiptNo} ${failure.reason}`);
   }
   await mongoose.disconnect();
+  // A decision still outstanding is an exit code the person running it can see, and a script can stop on.
+  if (result.refusal) process.exit(1);
 }
 
 main().catch(async (err) => {
