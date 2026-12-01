@@ -167,4 +167,15 @@ async function backfillReceipts({ apply = false, force = false } = {}) {
   return result;
 }
 
-module.exports = { backfillReceipts };
+// A dropped socket is not a data problem. Every step of this run is safe to repeat - a payment that
+// already carries a number is never renumbered, and a page that is already filed is never filed twice -
+// so the script that drives it may simply try again. The errors are named here, beside the work that
+// survives them, rather than in the script's own regex.
+//
+// The connection id is either a number ("connection 1 to ...") or a role the driver names in brackets
+// ("connection <monitor> to ..."), so the id itself is not narrowed.
+const TRANSIENT_DB_ERROR =
+  /connection \S+ to \S+ closed|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|topology (?:was|is) destroyed|server selection timed out|connection .* timed out/i;
+const isTransientDbError = (err) => Boolean(err && TRANSIENT_DB_ERROR.test(String(err.message || err)));
+
+module.exports = { backfillReceipts, isTransientDbError };

@@ -2948,6 +2948,15 @@ A RECEIPT NUMBER ALWAYS HAS A PAGE BESIDE IT - ON EVERY WAY MONEY COMES IN, AND 
   second run changes nothing. The pages carry the day the money came in, no name in the "received by"
   line, and are credited on the audit trail to the account that owns the system rather than to no one.
 
+  Run over a link that drops. This command is meant to be run once, from a laptop, against books that are
+  in use, and the first real attempt to apply it died with `connection 1 to 159.143.51.12:27017 closed`
+  before it wrote anything. Numbering a payment and filing its page are separate writes and every one of
+  them is safe to repeat, so a dropped socket is now tried again: three attempts, two seconds apart and
+  then four, each announced, and if it still cannot get through the operator is told to run the same
+  command again - never handed a half-finished register and a stack trace. The failures worth retrying are
+  named in utils/receiptBackfill.js beside the work that survives them, and a failure that is a fact about
+  the books (a duplicate key, a validation error) is not retried at all.
+
   Why it is the same on every group's books. The number comes from an atomic counter inside the same
   transaction that writes the payment, and the page comes from the payment row, so a new group's first
   payment is R-00001 whatever the counter starts at and the backfill reads each group's own counter and
@@ -2957,12 +2966,16 @@ A RECEIPT NUMBER ALWAYS HAS A PAGE BESIDE IT - ON EVERY WAY MONEY COMES IN, AND 
   controllers/loanController.js, controllers/contributionDocuments.js, utils/receiptRegister.js
   (`recordIssuedReceipt` takes `auditedAs`, and a receipt that resolves to no performer logs a
   `receipt_not_audited` error event rather than writing an audit entry with nobody's name on it),
-  utils/receiptBackfill.js (NEW - the two jobs as functions, shared with the script),
+  utils/receiptBackfill.js (NEW - the two jobs as functions, shared with the script, and
+  `isTransientDbError` for what is worth trying again),
   scripts/backfillReceipts.js (NEW) - npm run receipts:backfill. tests:
-  test/integration/receiptBackfill.test.js (NEW - 6 checks: the empty book, oldest-first numbering with a
+  test/integration/receiptBackfill.test.js (NEW - 7 checks: the empty book, oldest-first numbering with a
   page per payment and payment/receipt parity, the second run doing nothing, an existing number kept and
-  its page filed under it, the out-of-order refusal and what `--force` does instead, a soft-deleted
+  its page filed under it, the out-of-order refusal and what `--force` does instead, a payment logged
+  after the books were numbered being numbered with no decision, a soft-deleted
   payment staying unnumbered - all of it asserted on the audit trail as well),
+  test/backfillRetry.test.js (NEW - which dropped connections are retried and which failures are facts
+  about the books, the first case being the message Atlas actually returned on the live run),
   test/integration/batchReceipts.test.js (NEW), test/integration/paymentDocuments.test.js (the delete now
   reports `receiptsRemoved: 1`, the register comes back empty and the next number carries on),
   test/integration/loans.test.js and test/integration/superAdmin.test.js (its job count caught up with the

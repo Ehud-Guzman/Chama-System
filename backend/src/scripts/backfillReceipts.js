@@ -13,7 +13,7 @@
 // default.
 require('dotenv').config();
 const mongoose = require('mongoose');
-const { backfillReceipts } = require('../utils/receiptBackfill');
+const { backfillReceipts, isTransientDbError } = require('../utils/receiptBackfill');
 
 const day = (value) => (value ? new Date(value).toISOString().slice(0, 10) : '----------');
 const money = (value) => Number(value || 0).toLocaleString('en-KE');
@@ -25,10 +25,9 @@ function printRow(row) {
   console.log(`  ${day(row.date)}  ${no} ${who} ${fund} ${money(row.amount).padStart(10)}`);
 }
 
-async function main() {
+async function run() {
   const apply = process.argv.includes('--apply');
   const force = process.argv.includes('--force');
-  await mongoose.connect(process.env.MONGO_URI);
 
   const result = await backfillReceipts({ apply, force });
 
@@ -81,8 +80,38 @@ async function main() {
   if (result.refusal) process.exit(1);
 }
 
+// A dropped connection over an office link is not a reason to hand the office a half-finished register and
+// a stack trace. Nothing this command writes depends on a previous attempt having finished - a payment that
+// already carries a number keeps it, a page already filed is not filed twice, and a payment that was numbered
+// but lost its page on the way is exactly what the next run looks for - so a dropped socket is tried again.
+const ATTEMPTS = 3;
+
+async function main(attempt = 1) {
+  try {
+    if (mongoose.connection.readyState !== 1) await mongoose.connect(process.env.MONGO_URI);
+    await run();
+  } catch (err) {
+    if (attempt < ATTEMPTS && isTransientDbError(err)) {
+      console.log(
+        `\nThe connection to the database dropped (${err.message}). Nothing written so far depends on this ` +
+          `run finishing, so it is being tried again from where it stopped (${attempt + 1} of ${ATTEMPTS}).`
+      );
+      await mongoose.disconnect().catch(() => {});
+      await new Promise((resolve) => setTimeout(resolve, 2000 * attempt));
+      return main(attempt + 1);
+    }
+    throw err;
+  }
+}
+
 main().catch(async (err) => {
   console.error('Failed:', err.message);
+  if (isTransientDbError(err)) {
+    console.error(
+      `The connection dropped on every one of ${ATTEMPTS} attempts. Whatever it managed to write is safe to ` +
+        'leave: run the same command again and it finishes the rest, or run it from a machine nearer the database.'
+    );
+  }
   await mongoose.disconnect().catch(() => {});
   process.exit(1);
 });

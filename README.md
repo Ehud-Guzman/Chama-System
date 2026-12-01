@@ -916,6 +916,14 @@ next group's, which starts at `R-00001` on its first payment. The pages it files
 money came in, carry no name in the "received by" line, and are credited on the audit trail to the
 account that owns the system.
 
+It is meant to be run once, from a laptop, against books that are being used — so a dropped connection
+is not a dead end. Numbering a payment and filing its page are separate writes, each one safe to repeat
+(a payment that has a number keeps it; a page already filed is not filed twice; a payment numbered just
+before the line went down is what the next run looks for), so the command tries a dropped socket three
+times, saying so, and if it still cannot get through it tells the operator to run the same command again
+rather than leaving a half-finished register and a stack trace. Errors that are facts about the books — a
+duplicate key, a validation failure — are not retried.
+
 ### Emailed statements
 
 *Email statement* on a member's page sends **his own copy** of his statement (the one his passbook
