@@ -86,12 +86,25 @@ async function backfillReceipts({ apply = false, force = false } = {}) {
 
   // Out-of-order numbering is a decision, not an accident, and it is worked out before the dry run
   // returns: a run that is going to stop says so before the office presses it, not after.
-  if (existingNumbers > 0 && pending.length > 0 && !force) {
+  //
+  // The question is not "are there numbers already" but "is anything still unnumbered older than the
+  // newest number already handed out". A payment logged today on books that were numbered last month
+  // is newer than every number in the book: numbering it keeps the register in date order, and stopping
+  // for it would be a refusal about nothing - which is what a group re-running this command after a
+  // quiet month would have met every time.
+  const newestNumbered = numberedRows[numberedRows.length - 1];
+  const newestStamp = newestNumbered ? newestNumbered.date || newestNumbered.createdAt || null : null;
+  const olderThanNumbers = pending.filter((row) => {
+    const stamp = row.date || row.createdAt;
+    return Boolean(newestStamp && stamp && new Date(stamp).getTime() < new Date(newestStamp).getTime());
+  });
+
+  if (existingNumbers > 0 && olderThanNumbers.length && !force) {
     result.refusal =
-      `${existingNumbers} payment(s) already carry a receipt number, so the ${pending.length} ` +
-      'older payment(s) can no longer be numbered in date order without renumbering a receipt ' +
-      'somebody may be holding. Run with --force to number the older payments after the existing ' +
-      'ones instead (they will appear in the register out of date order).';
+      `${existingNumbers} payment(s) already carry a receipt number, so the ${olderThanNumbers.length} ` +
+      'payment(s) still unnumbered that are older than the newest of them cannot be numbered in date ' +
+      'order without renumbering a receipt somebody may be holding. Run with --force to number them ' +
+      'after the existing ones instead (they will appear in the register out of date order).';
   }
 
   if (!apply) return result;

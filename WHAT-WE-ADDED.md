@@ -2937,12 +2937,14 @@ A RECEIPT NUMBER ALWAYS HAS A PAGE BESIDE IT - ON EVERY WAY MONEY COMES IN, AND 
   payments with no numbers and numbers with no page. `npm run receipts:backfill` does both jobs and is a
   dry run until `--apply`: it numbers the payments that have none, oldest first by payment date, and it
   files the page for every numbered payment that has none. It never renumbers a payment that already has
-  a number, because somebody may be holding that paper - so when numbers exist and older unnumbered
-  payments turn up after them, it stops the numbering and says so, in the dry run as well as the real
-  one, and `--apply --force` numbers them after the existing ones instead (honest, and out of date
-  order). A refusal stops the numbering only: the pages for payments that already carry a number are
-  filed anyway, because a number with nothing behind it is the gap the command exists to close, and how
-  the old payments get numbered is a separate decision. Soft-deleted payments are left unnumbered. The
+  a number, because somebody may be holding that paper - so when a payment older than the newest number
+  on the books turns up afterwards, it stops the numbering and says so, in the dry run as well as the
+  real one, and `--apply --force` numbers them after the existing ones instead (honest, and out of date
+  order). A payment newer than every number already handed out - one more week logged after the sweep -
+  is numbered without any decision. A refusal stops the numbering only: the pages for payments that
+  already carry a number are filed anyway, because a number with nothing behind it is the gap the
+  command exists to close, and how the old payments get numbered is a separate decision. Soft-deleted
+  payments are left unnumbered. The
   second run changes nothing. The pages carry the day the money came in, no name in the "received by"
   line, and are credited on the audit trail to the account that owns the system rather than to no one.
 

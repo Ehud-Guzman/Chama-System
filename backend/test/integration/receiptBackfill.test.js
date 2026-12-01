@@ -232,6 +232,23 @@ test('an older payment found after numbering began stops the numbering, unless i
   assert.equal(await IssuedReceipt.countDocuments({}), 5);
 });
 
+test('a payment logged after the books were numbered is numbered without a decision', { skip }, async () => {
+  // What a live group hits between two runs of this command: one more payment, newer than every number
+  // already handed out. Nothing about it is out of date order, so nothing should stop - and the office
+  // should not have to read a warning about renumbering paper to get one payment filed.
+  await writeRaw([{ memberId: alice._id, amount: 800, date: parseEatDate('2025-06-10'), note: 'After the sweep' }]);
+
+  const dry = await backfillReceipts({ apply: false });
+  assert.equal(dry.refusal, '', 'no decision to make: it is newer than the newest number on the books');
+  assert.equal(dry.pending.length, 1, 'one payment waiting for a number');
+
+  const run = await backfillReceipts({ apply: true });
+  assert.equal(run.refusal, '');
+  assert.deepEqual(run.numbered.map((row) => row.receiptNo), ['R-00006'], 'it takes the next number');
+  assert.equal(run.receiptsFiled.length, 1);
+  assert.equal(await IssuedReceipt.countDocuments({}), 6);
+});
+
 test('money taken back out of the books is left unnumbered', { skip }, async () => {
   await writeRaw([{ memberId: alice._id, amount: 300, date: parseEatDate('2025-02-01'), note: 'Mistake', deleted: true }]);
 
@@ -240,6 +257,6 @@ test('money taken back out of the books is left unnumbered', { skip }, async () 
   assert.deepEqual(run.unfiled, []);
   const row = await Contribution.findOne({ note: 'Mistake' }).lean();
   assert.ok(!row.receiptNo, 'nobody is handed a receipt for money the books gave back');
-  assert.equal(await IssuedReceipt.countDocuments({}), 5);
+  assert.equal(await IssuedReceipt.countDocuments({}), 6);
 });
 
