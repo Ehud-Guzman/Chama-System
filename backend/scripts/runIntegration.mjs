@@ -46,6 +46,11 @@ for (const suite of suites) {
       ...process.env,
       TEST_MONGO_URI: uri,
       FINE_EMAILS: 'off',
+      // The same for the statement every payment now issues: the rehearsal logs payments, each one
+      // files a receipt and a statement, and the statement would otherwise be emailed to the member.
+      // `STATEMENT_EMAILS=off` files the documents and skips the send, so a run never depends on
+      // somebody's mailbox — and never reaches one.
+      STATEMENT_EMAILS: 'off',
       REMINDER_SWEEP_SEND: 'false',
     },
   });

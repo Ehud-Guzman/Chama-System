@@ -14,6 +14,7 @@ import { fetchMember, getCachedMember, invalidateLedger } from '../services/ledg
 import { parseMpesaMessage } from '../utils/mpesaMessage';
 import CompactStat from '../components/shared/CompactStat';
 import { linePosition } from '../utils/linePosition';
+import { statementDelivery } from '../utils/receiptRegister';
 import AddLogForm from './memberLedger/AddLogForm';
 import LedgerEntries from './memberLedger/LedgerEntries';
 
@@ -45,6 +46,10 @@ export default function FinanceMemberLedger({ memberId, onClose, onChanged }) {
   // Open by default: the week list is the thing a treasurer checks against the
   // paper ledger, so it should never be the hidden half of the page.
   const [showWeeks, setShowWeeks] = useState(true);
+  // The receipt and the statement the last payment issued, kept on screen so the
+  // treasurer can hand over the receipt number — and so a statement that could not be
+  // emailed says why, while the money is still the thing being talked about.
+  const [justIssued, setJustIssued] = useState(null);
 
   // Stable per-attempt key: it only rotates after a successful submit, so a
   // retried request resolves to the entry already written instead of charging
@@ -183,6 +188,8 @@ export default function FinanceMemberLedger({ memberId, onClose, onChanged }) {
       setNote('');
       setDescription('');
       setDuplicate('');
+      // What the payment left behind: the numbered receipt and the statement filed with it.
+      setJustIssued(res.data?.issued || null);
       // The list's totals are stale the moment money moves; drop the cache so
       // both this panel and the list behind it come back fresh. The list is
       // refreshed in place, not remounted, which is what keeps the screen from
@@ -208,6 +215,22 @@ export default function FinanceMemberLedger({ memberId, onClose, onChanged }) {
       }
     } finally {
       setBusy(false);
+    }
+  }
+
+  // The receipt this payment issued, downloaded from the register — the same page the office can
+  // print again later from Reports → Receipts.
+  async function downloadReceipt(receipt) {
+    try {
+      const res = await api.get(receipt.downloadUrl, { responseType: 'blob' });
+      const url = URL.createObjectURL(res.data);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = receipt.fileName || 'receipt.pdf';
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      toast(apiMessage(err, 'Could not download that receipt'), 'error');
     }
   }
 
@@ -279,6 +302,8 @@ export default function FinanceMemberLedger({ memberId, onClose, onChanged }) {
   // The earliest closed week the money is missing from — the one a catch-up payment is logged
   // against. Each week carries its own 1,400, so there is one line per week, never a lump.
   const firstShortWeek = (ledger.weeks || []).find((w) => w.behind) || null;
+  // What happened to the statement the last payment issued, in one sentence (utils/receiptRegister).
+  const issuedDelivery = justIssued ? statementDelivery(justIssued.email) : null;
 
   return frame(
     <div className="space-y-5">
@@ -464,6 +489,60 @@ export default function FinanceMemberLedger({ memberId, onClose, onChanged }) {
           sum, because it is that sentence spelled out.
       ====================================================== */}
       <LedgerWalk walk={data.walk} />
+
+      {/* What the payment just logged left behind: the numbered receipt to hand over, and where the
+          statement went. Above the form on purpose — it is the answer to the thing just done, and it
+          should not be scrolled past. */}
+      {justIssued && (justIssued.receipt || justIssued.statement || justIssued.error) && (
+        <section className="rounded-xl border border-rule bg-surface px-4 py-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <p className="text-sm font-semibold">
+              {justIssued.receipt
+                ? `Receipt ${justIssued.receipt.receiptNo}`
+                : 'Payment logged — the documents could not be filed'}
+              {justIssued.receipt && (
+                <span className="amount ml-2 text-xs font-normal text-muted">
+                  {money(justIssued.receipt.amount)} · {justIssued.receipt.typeName}
+                </span>
+              )}
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              {justIssued.receipt && (
+                <button
+                  type="button"
+                  onClick={() => downloadReceipt(justIssued.receipt)}
+                  className="min-h-10 rounded-lg border border-rule px-3 text-xs font-semibold"
+                >
+                  Download receipt
+                </button>
+              )}
+              {justIssued.statement && (
+                <Link
+                  to="/admin/reports"
+                  className="min-h-10 rounded-lg border border-rule px-3 text-xs font-semibold leading-10 text-primary"
+                >
+                  Statements
+                </Link>
+              )}
+            </div>
+          </div>
+
+          {justIssued.statement && issuedDelivery && (
+            <p
+              className={`mt-1 text-xs leading-5 ${
+                issuedDelivery.tone === 'alert'
+                  ? 'text-alert'
+                  : issuedDelivery.tone === 'ok'
+                    ? 'text-accent'
+                    : 'text-muted'
+              }`}
+            >
+              {issuedDelivery.label}
+            </p>
+          )}
+          {justIssued.error && <p className="mt-1 text-xs leading-5 text-alert">{justIssued.error}</p>}
+        </section>
+      )}
 
       <div className="grid min-w-0 grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,0.85fr)] lg:items-start">
         {/* Add a log — the one write the treasurer needs */}

@@ -14,6 +14,9 @@ const { logAudit, snapshot } = require('../../utils/auditLogger');
 const { logEvent } = require('../../middleware/requestLogger');
 const { withOptionalTransaction, allocateFinePayment, recordFineSettlements } = require('../../utils/fineAllocation');
 const { paymentsFromAllocations, announceFinesPaid } = require('../../utils/fineEmails');
+// The documents a payment leaves behind: its numbered receipt and a statement, both filed, and the
+// statement emailed. Never throws — see the note at the top of the module.
+const { issuePaymentDocuments } = require('../contributionDocuments');
 
 const METHODS = ['cash', 'bank', 'mobile', 'other'];
 
@@ -228,6 +231,17 @@ async function createLog(req, res, next) {
         });
     }
 
+    // The receipt and the statement this payment is acknowledged with. Filed before the answer goes
+    // out, so the treasurer's screen can name the receipt number; the statement's email is started
+    // and not waited for (see controllers/contributionDocuments).
+    const issued = await issuePaymentDocuments({
+      contribution,
+      member,
+      type,
+      issuedBy: req.user,
+      settings,
+    });
+
     res.status(201).json({
       entry: contribution,
       kind,
@@ -235,6 +249,9 @@ async function createLog(req, res, next) {
       // "Ksh 500 of that cleared a fine" instead of leaving it to be worked out.
       fineDeducted,
       netAmount,
+      // What was issued with it: { receipt, statement, email } — the receipt number he is given,
+      // the statement filed for him, and what happened to the email.
+      issued,
     });
   } catch (err) {
     next(err);

@@ -16,6 +16,10 @@ const {
   issuedStatements,
   downloadIssuedStatement,
   resendIssuedStatement,
+  statementRecipients,
+  bulkIssueStatements,
+  issuedReceipts,
+  downloadIssuedReceipt,
 } = require('../controllers/reportController');
 const { requireAuth, requireRole } = require('../middleware/auth');
 router.use(requireAuth, requireRole('super_admin', 'admin', 'treasurer', 'secretary'));
@@ -45,7 +49,16 @@ router.get('/member/:id', memberReport);
 // draw that line (a secretary may read the group's figures, not one member's record).
 const mayReadStatements = requireRole('super_admin', 'admin', 'treasurer');
 router.get('/statements', mayReadStatements, issuedStatements);
+// Who a statement could be sent to, and who it could not — read before a batch is pressed, so
+// "everybody" is never quietly twenty out of thirty.
+router.get('/statements/recipients', mayReadStatements, statementRecipients);
+// Issue and send a statement for a whole period to many members in one press.
+router.post('/statements/bulk', mayReadStatements, bulkIssueStatements);
 router.get('/statements/:id/pdf', mayReadStatements, downloadIssuedStatement);
 router.post('/statements/:id/email', mayReadStatements, resendIssuedStatement);
+
+// The numbered receipts every payment is acknowledged with, filed as they were issued.
+router.get('/receipts', mayReadStatements, issuedReceipts);
+router.get('/receipts/:id/pdf', mayReadStatements, downloadIssuedReceipt);
 
 module.exports = router;

@@ -1,5 +1,6 @@
 const { Schema, model } = require('mongoose');
 const { moneySetter, MONEY_MIN, MONEY_MAX } = require('../utils/money');
+const { nextReceiptNo } = require('../utils/receiptNumber');
 
 const ContributionSchema = new Schema(
   {
@@ -23,9 +24,21 @@ const ContributionSchema = new Schema(
     // Idempotency key from the client — lets a retried/duplicated request
     // resolve to the original document instead of creating a second one.
     clientRequestId: { type: String, unique: true, sparse: true },
+    // The serial number on the receipt this payment was acknowledged with (utils/receiptNumber).
+    // Minted when the payment is first stored and never re-minted: a member may be holding the
+    // paper, so editing the amount afterwards must not renumber it. Sparse, because the payments
+    // written before receipts existed in this system have no number and must not collide over it.
+    receiptNo: { type: String, unique: true, sparse: true },
   },
   { timestamps: true }
 );
+
+// One number per payment, drawn where the payment itself is written — inside its transaction when
+// it has one, so an abandoned payment gives its number back rather than leaving a gap.
+ContributionSchema.pre('save', async function mintReceiptNumber() {
+  if (!this.isNew || this.receiptNo) return;
+  this.receiptNo = await nextReceiptNo(this.$session());
+});
 
 // Covers the passbook/ledger hot path — Contribution.find({ memberId,
 // deleted: false }).sort({ date: -1 }) — used by every member detail view,

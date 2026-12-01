@@ -19,6 +19,8 @@ const {
 // A payment that clears fines is acknowledged by email, once per payment. The module
 // never throws, so a broken mail server cannot fail a contribution.
 const { announceFinesPaid, paymentsFromAllocations } = require('../utils/fineEmails');
+// The receipt and the statement a payment is acknowledged with (controllers/contributionDocuments).
+const { issuePaymentDocuments } = require('./contributionDocuments');
 
 const METHODS = ['cash', 'bank', 'mobile', 'other'];
 const DUPLICATE_WINDOW_MS = 10 * 1000;
@@ -199,7 +201,17 @@ async function createContribution(req, res, next) {
       .populate('memberId', 'name phone regNumber')
       .populate('typeId', 'name')
       .lean();
-    res.status(201).json({ contribution: populated });
+
+    // The receipt and the statement this payment is acknowledged with — filed before the answer goes
+    // out, with the statement emailed in the background (controllers/contributionDocuments).
+    const issued = await issuePaymentDocuments({
+      contribution,
+      member,
+      type,
+      issuedBy: req.user,
+    });
+
+    res.status(201).json({ contribution: populated, issued });
   } catch (err) {
     next(err);
   }

@@ -26,6 +26,11 @@ const AuditLogSchema = new Schema(
         // A scheduled job's own run record: a backup that did not happen is the kind of
         // thing that has to be visible, not inferred from an absence.
         'JobRun',
+        // The documents the office hands out: a statement it issued, and the numbered receipt a
+        // payment was acknowledged with. Both are filed as they were issued, and the trail records
+        // the issue rather than the bytes.
+        'IssuedStatement',
+        'IssuedReceipt',
         // Group-wide maintenance rather than a record edit — a ledger reset has
         // to leave a trace of itself, and this is the only entity it belongs to.
         'System',

@@ -8,6 +8,7 @@ import {
   searchStatements,
   statementHeading,
 } from '../../utils/statementRegister';
+import BulkStatementsPanel from './BulkStatementsPanel';
 
 // The statements the office has issued, as documents it can open again.
 //
@@ -101,6 +102,10 @@ export default function StatementsTab({ maySend = false }) {
 
   return (
     <section className="space-y-3">
+      {/* The one place a statement is made for more than one member at a time. Above the register,
+          because it is what the office opens this tab to do at the end of a month. */}
+      {maySend && <BulkStatementsPanel onIssued={load} />}
+
       {/* What this tab is for, said once at the top: it is the office's file of what it has handed
           out, not a place to make a new statement (that is the member's own page). */}
       <p className="text-sm leading-6 text-muted">

@@ -9,7 +9,9 @@
 //   member         one member's report and his monthly history
 //   fines          the fines report and its export
 //   print          the printable meeting report
-//   statements     the statements actually issued, kept as PDFs
+//   statements     the statements actually issued, kept as PDFs, and the batch that sends one to
+//                  everybody for a period
+//   receipts       the numbered receipts every payment leaves behind, kept as PDFs
 //
 // This file only gathers them, so every route and test that requires it keeps working.
 
@@ -24,7 +26,12 @@ const {
   issuedStatements,
   downloadIssuedStatement,
   resendIssuedStatement,
+  statementRecipients,
+  bulkIssueStatements,
 } = require('./report/statements');
+// The numbered receipts every payment leaves behind, and the same two questions about them: which
+// one is this, and what did it actually say?
+const { issuedReceipts, downloadIssuedReceipt } = require('./report/receipts');
 
 module.exports = {
   summary,
@@ -43,4 +50,8 @@ module.exports = {
   issuedStatements,
   downloadIssuedStatement,
   resendIssuedStatement,
+  statementRecipients,
+  bulkIssueStatements,
+  issuedReceipts,
+  downloadIssuedReceipt,
 };

@@ -12,6 +12,7 @@ import PerformanceTab from './reports/PerformanceTab';
 import MonthlyTab from './reports/MonthlyTab';
 import WeeklyTab from './reports/WeeklyTab';
 import StatementsTab from './reports/StatementsTab';
+import ReceiptsTab from './reports/ReceiptsTab';
 
 async function downloadFile(url, filename, toast) {
   try {
@@ -144,9 +145,11 @@ export default function Reports() {
                     ? "Fines"
                     : tab === "statements"
                       ? "Issued statements"
-                      : tab === "print"
-                        ? "Print a report"
-                        : "Weekly reconciliation"}
+                      : tab === "receipts"
+                        ? "Issued receipts"
+                        : tab === "print"
+                          ? "Print a report"
+                          : "Weekly reconciliation"}
           </h1>
         </div>
         <div className="flex gap-2">
@@ -231,7 +234,13 @@ export default function Reports() {
           ["fines", "Fines"],
           // Only the roles the report route allows see the tab: a secretary reading the group's
           // figures is not shown a door that would refuse him.
-          ...(mayReadStatements ? [["statements", "Statements"]] : []),
+          ...(mayReadStatements
+            ? [
+                ["statements", "Statements"],
+                // The numbered receipts every payment leaves behind.
+                ["receipts", "Receipts"],
+              ]
+            : []),
           ["print", "Print a report"],
         ].map(([value, label]) => (
           <button
@@ -263,6 +272,9 @@ export default function Reports() {
       {tab === "statements" && mayReadStatements && (
         <StatementsTab maySend={maySendStatements} />
       )}
+
+      {/* The receipts a payment issues, kept as they were handed over. */}
+      {tab === "receipts" && mayReadStatements && <ReceiptsTab />}
 
       {tab === "fines" && (
         <FinesTab fines={fines} mayWorkFines={mayWorkFines} />

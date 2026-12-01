@@ -38,6 +38,18 @@ export function periodQuery(preset, from, to) {
   return `&range=${encodeURIComponent(preset)}`;
 }
 
+// The same choice as a body for the batch endpoint (POST /api/reports/statements/bulk), which takes
+// a period object rather than a query string. Empty for the whole book, so "everything" stays what it
+// has always been: no period asked for at all.
+export function periodBody(preset, from, to) {
+  if (!preset || preset === 'whole') return {};
+  if (preset === 'custom') {
+    if (!from) return {};
+    return to ? { from, to } : { from };
+  }
+  return { range: preset };
+}
+
 // What to call the chosen period, for a filename and for a screen reader.
 export function periodLabel(preset) {
   return STATEMENT_PERIODS.find((option) => option.value === preset)?.label || '';

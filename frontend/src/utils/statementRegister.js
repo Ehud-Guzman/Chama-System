@@ -51,3 +51,37 @@ export function statementHeading({ shown = 0, total = 0 } = {}) {
   if (count > 0 && all > count) return `The newest ${count} of ${all} ${word}`;
   return `${all} ${word}`;
 }
+
+// What a batch of statements did, in the four facts that matter — the same wording the API hands back
+// (backend/src/utils/statementBatch), so the sentence the office reads is the same whether it came
+// with the last chunk of a batch or was counted here after sending the lot.
+//
+//   sent / email_failed / not_sent  — the statement is on the register; only the email differs
+//   failed                          — nothing was filed, and this is the only one to do again
+export function batchTotals(results = []) {
+  const rows = Array.isArray(results) ? results : [];
+  const count = (status) => rows.filter((row) => row && row.status === status).length;
+  const emailed = count('sent');
+  const emailFailed = count('email_failed');
+  const notEmailed = count('not_sent');
+  const failed = count('failed');
+  return {
+    issued: emailed + emailFailed + notEmailed,
+    emailed,
+    emailFailed,
+    notEmailed,
+    failed,
+    asked: rows.length,
+  };
+}
+
+export function batchSentence(totals = {}) {
+  const issued = Number(totals.issued) || 0;
+  const emailed = Number(totals.emailed) || 0;
+  const notEmailed = (Number(totals.notEmailed) || 0) + (Number(totals.emailFailed) || 0);
+  const failed = Number(totals.failed) || 0;
+  const parts = [`${issued} statement${issued === 1 ? '' : 's'} filed`, `${emailed} emailed`];
+  if (notEmailed > 0) parts.push(`${notEmailed} filed without an email`);
+  if (failed > 0) parts.push(`${failed} could not be produced`);
+  return parts.join(' · ');
+}

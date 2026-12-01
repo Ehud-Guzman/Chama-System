@@ -12,6 +12,8 @@ import {
   matchesStatement,
   searchStatements,
   statementHeading,
+  batchTotals,
+  batchSentence,
 } from '../src/utils/statementRegister.js';
 
 const sent = {
@@ -72,6 +74,49 @@ test('searching composes, and a term that matches nothing returns nothing', () =
   assert.deepEqual(searchStatements(rows, 'nobody'), []);
   assert.deepEqual(searchStatements(undefined, 'x'), []);
 });
+
+test('a batch is counted by what happened to each member, not by how many were asked for', () => {
+  // Four members, four different outcomes. Only `failed` means there is no statement; every other
+  // row is on the register, so it counts as issued.
+  const totals = batchTotals([
+    { status: 'sent' },
+    { status: 'email_failed' },
+    { status: 'not_sent' },
+    { status: 'failed' },
+  ]);
+  assert.deepEqual(totals, {
+    issued: 3,
+    emailed: 1,
+    emailFailed: 1,
+    notEmailed: 1,
+    failed: 1,
+    asked: 4,
+  });
+
+  assert.deepEqual(batchTotals(), { issued: 0, emailed: 0, emailFailed: 0, notEmailed: 0, failed: 0, asked: 0 });
+});
+
+test('the batch sentence says what was filed and what actually reached somebody', () => {
+  assert.equal(
+    batchSentence(batchTotals([{ status: 'sent' }, { status: 'sent' }])),
+    '2 statements filed · 2 emailed'
+  );
+  // A single statement is not "1 statements".
+  assert.equal(batchSentence(batchTotals([{ status: 'sent' }])), '1 statement filed · 1 emailed');
+  // A member who could not be emailed is counted beside those who were, and a failed document is
+  // named separately — it is the only one the office has to do again.
+  assert.equal(
+    batchSentence(batchTotals([{ status: 'sent' }, { status: 'not_sent' }, { status: 'failed' }])),
+    '2 statements filed · 1 emailed · 1 filed without an email · 1 could not be produced'
+  );
+  // A refusal from the provider is a "filed without an email", not a second kind of nothing.
+  assert.equal(
+    batchSentence(batchTotals([{ status: 'email_failed' }, { status: 'not_sent' }])),
+    '2 statements filed · 0 emailed · 2 filed without an email'
+  );
+  assert.equal(batchSentence({}), '0 statements filed · 0 emailed');
+});
+
 
 test('the heading says how many statements this is, and whether there are more behind it', () => {
   assert.equal(statementHeading({ shown: 3, total: 3 }), '3 statements');

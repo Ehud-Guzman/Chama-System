@@ -9,6 +9,18 @@ const {
   markStatementEmail,
 } = require('../../utils/statementRegister');
 const { getOrCreateSettings } = require('../../utils/settings');
+const { resolvePeriod } = require('../../utils/statementPeriod');
+const { documentBytes } = require('../../utils/documentBytes');
+const {
+  MAX_BATCH,
+  BATCH_STATUS,
+  emailOutcome,
+  batchTotals,
+  batchSentence,
+  readBatchIds,
+} = require('../../utils/statementBatch');
+// Issuing and sending, the same code the member's page and a logged payment use.
+const { issueAndSendStatement } = require('../member/statementIssue');
 const {
   assertMailConfigured,
   cleanEmail,
@@ -58,14 +70,18 @@ async function issuedStatements(req, res, next) {
 async function downloadIssuedStatement(req, res, next) {
   try {
     const record = await IssuedStatement.findById(req.params.id).select('+data').lean();
-    if (!record || !record.data) {
+    // `record.data` on a lean read is BSON Binary, which has no `length` — hence the one door every
+    // stored document's bytes go through (utils/documentBytes). Without it the header went out as
+    // `Content-Length: undefined` and the browser was told a PDF of unknown size.
+    const bytes = documentBytes(record && record.data);
+    if (!record || !bytes) {
       return res.status(404).json({ message: 'That statement is no longer in the register' });
     }
 
     res.setHeader('Content-Type', record.mimeType || 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="${record.fileName || 'statement.pdf'}"`);
-    res.setHeader('Content-Length', record.data.length);
-    return res.send(record.data);
+    res.setHeader('Content-Length', bytes.length);
+    return res.send(bytes);
   } catch (err) {
     next(err);
   }
@@ -140,4 +156,133 @@ async function resendIssuedStatement(req, res, next) {
   }
 }
 
-module.exports = { issuedStatements, downloadIssuedStatement, resendIssuedStatement, LIST_LIMIT, MAX_LIMIT };
+// GET /api/reports/statements/recipients?year=&quarter=&from=&to=&range= — ADMIN, TREASURER.
+//
+// Who a batch would go to, and who it could not reach: the screen needs both before it presses
+// anything, because "send to everybody" that quietly sends to twenty of thirty is a sentence the
+// office would only discover from the members who did not get one.
+//
+// Every active member is listed, mailable or not. `mailed: false` with a `reason` is how the office
+// learns that nine members have no address on their record — the fix is on their record, not here.
+async function statementRecipients(req, res, next) {
+  try {
+    const period = resolvePeriod(req.query, { now: Date.now() });
+    if (period && period.error) return res.status(400).json({ message: period.error });
+
+    const members = await Member.find({ active: true })
+      .select('name regNumber email emailNotifications')
+      .sort({ name: 1 })
+      .lean();
+
+    const rows = members.map((member) => {
+      const refusal = statementEmailRefusal(member);
+      return {
+        id: String(member._id),
+        name: member.name || '',
+        regNumber: member.regNumber || '',
+        email: cleanEmail(member.email) || '',
+        mailed: !refusal,
+        reason: refusal || '',
+      };
+    });
+    const mailable = rows.filter((row) => row.mailed).length;
+
+    res.json({
+      members: rows,
+      total: rows.length,
+      mailable,
+      filedOnly: rows.length - mailable,
+      // The period as the server resolved it, which is what the statements will actually cover.
+      period: period ? { label: period.label, from: period.fromDate, to: period.toDate, note: period.note } : null,
+      limit: MAX_BATCH,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+// POST /api/reports/statements/bulk — ADMIN, TREASURER.
+//
+// Body: { memberIds?: string[], note?: string, period?: { year, quarter, month, from, to, range } }
+//
+// Issues one statement per member and emails it, all from the same code a member's own page uses, so
+// a batch cannot produce a different document from the one the office downloads by hand. Members are
+// named one by one (`memberIds`) or, when none are named, taken to be everybody active — capped at
+// MAX_BATCH so no single request runs past the browser's patience.
+//
+// A member that fails is reported and the batch carries on: one broken ledger must not stop the
+// other twenty-nine members from getting their statement.
+async function bulkIssueStatements(req, res, next) {
+  try {
+    const body = req.body || {};
+    const period = resolvePeriod(body.period || {}, { now: Date.now() });
+    if (period && period.error) return res.status(400).json({ message: period.error });
+
+    let ids;
+    if (Array.isArray(body.memberIds) && body.memberIds.length > 0) {
+      const read = readBatchIds(body.memberIds);
+      if (read.error) return res.status(400).json({ message: read.error });
+      ids = read.ids;
+    } else {
+      const everyone = await Member.find({ active: true }).select('_id').sort({ name: 1 }).lean();
+      if (everyone.length === 0) {
+        return res.status(400).json({ message: 'There are no active members to send a statement to' });
+      }
+      const read = readBatchIds(everyone.map((member) => String(member._id)));
+      if (read.error) {
+        return res.status(400).json({ message: read.error, remaining: everyone.length, limit: MAX_BATCH });
+      }
+      ids = read.ids;
+    }
+
+    const note = String(body.note || '').trim() || 'Issued from Reports for a whole period';
+    const results = [];
+
+    for (const id of ids) {
+      const member = await Member.findById(id).lean();
+      if (!member) {
+        results.push({ id, name: '', status: BATCH_STATUS.FAILED, error: 'That member is no longer on the register' });
+        continue;
+      }
+      try {
+        const { record, delivery } = await issueAndSendStatement({
+          member,
+          period,
+          issuedBy: req.user,
+          note,
+        });
+        results.push({
+          id,
+          name: member.name || '',
+          regNumber: member.regNumber || '',
+          status: emailOutcome(delivery),
+          statement: statementSummary(record.toObject ? record.toObject() : record),
+          email: delivery,
+        });
+      } catch (err) {
+        // No document: the one outcome the office has to do again.
+        results.push({ id, name: member.name || '', regNumber: member.regNumber || '', status: BATCH_STATUS.FAILED, error: err.message });
+      }
+    }
+
+    const totals = batchTotals(results);
+    res.json({
+      results,
+      totals,
+      sentence: batchSentence(totals),
+      period: period ? { label: period.label, from: period.fromDate, to: period.toDate, note: period.note } : null,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+module.exports = {
+  issuedStatements,
+  downloadIssuedStatement,
+  resendIssuedStatement,
+  statementRecipients,
+  bulkIssueStatements,
+  LIST_LIMIT,
+  MAX_LIMIT,
+};
