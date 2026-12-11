@@ -65,7 +65,7 @@ function Jobs({ overview, reload }) {
   return (
     <Panel
       title="Scheduled jobs"
-      intro="The nightly backup, the weekly audit check and the Sunday reminder sweep. Pausing one skips it on schedule without stopping you running it by hand."
+      intro="The nightly backup, the nightly late-contribution fines, the weekly audit check and the Sunday reminder sweep. Pausing one skips it on schedule without stopping you running it by hand. A run marked catch-up is one the app made up when it started, after a night the host was asleep."
     >
       <ul className="divide-y divide-rule rounded-lg border border-rule">
         {jobs.map((job) => (

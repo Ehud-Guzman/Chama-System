@@ -175,18 +175,25 @@ async function executeJob(definition, { trigger = 'schedule', holder = 'unknown'
 
 // How late a missed run may still be made up. A nightly backup missed at 02:00 is worth taking at
 // 09:00; a weekly reminder sweep missed on Sunday evening is not worth sending on Wednesday.
+// In practice this window only holds back the weekly and monthly jobs: a daily job's last scheduled
+// time is never more than a day behind, so yesterday's 02:30 is always inside it.
 const CATCH_UP_WITHIN_MS = 36 * 60 * 60 * 1000;
 
 // Runs whatever should have run and did not.
 //
 // On a host that puts the app to sleep when nobody is using it (Render's free instances), the timer
-// that would have fired at 02:00 never did: the process was not running. Something outside pings the
-// app (controllers/jobController tick), and every ping asks this: for each job, was there a scheduled
-// time in the last day and a half with no run recorded since it? If so, run it now. A job that ran
-// on time, or by hand, since its last scheduled time is left alone, and a paused one is skipped.
-async function runMissedJobs({ now = Date.now() } = {}) {
+// that would have fired at 02:00 never did: the process was not running. This is what fills that
+// hole, and there are two doors to it — app.js as the server starts, so the first request after a
+// sleep makes up the night (catchUpOnWake), and the token-guarded tick an outside pinger can call
+// (controllers/jobController). Every call asks, for each job: was there a scheduled time in the last
+// day and a half with no run recorded since it? If so, run it now. A job that ran on time, or by
+// hand, since its last scheduled time is left alone, and a paused one is skipped.
+//
+// `definitions` is a seam for the rehearsal suite, which checks the made-up/left-alone decisions
+// with stand-in jobs instead of taking a real backup.
+async function runMissedJobs({ now = Date.now(), definitions = DEFINITIONS } = {}) {
   const report = [];
-  for (const definition of DEFINITIONS) {
+  for (const definition of definitions) {
     const entry = { job: definition.name, ran: false };
     try {
       if (await isPaused(definition.name)) {

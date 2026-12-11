@@ -364,7 +364,8 @@ over money, and the API refuses them). Nobody can deactivate the super admin acc
   ledger's "Previous + Weekly + Extra − Chai = Member Total". A closed NILL week is flagged for the
   §7.5 KES 50 fine (the engine's `nillFineDue`, surfaced as `nillWeeksDueFine`), and the system can
   **charge it**: once the super admin switches on Settings → Late contribution fine, the nightly
-  `late-contribution-fines` job (02:30 EAT, with catch-up) writes one fine per member-week under the
+  `late-contribution-fines` job (02:30 EAT, or the first start after it — a night the free host slept
+  through is made up then) writes one fine per member-week under the
   "Late contribution" fine type, from the first week the cycle scores — the week after the
   carried-forward week, so the opening week's own money is never billed twice — to the last week that
   closed. It is off by default and a deploy never starts charging by itself; while it is off the job
@@ -968,16 +969,22 @@ off until the month turns. So no timer is set up, and that has consequences wort
    and restores from it (the compressed file is read as it is). It says so loudly when the copy is
    missing, failed, or older than three days. The free plan limits one file to about 10 MB compressed;
    when the database outgrows that the Control Room names it.
-2. **The 02:00 backup only happens if the instance is awake at 02:00.** The jobs run on a timer inside
-   the app, and a sleeping app has no timer. In practice that means most nights it does not run. Take
-   the backup by hand instead: Control Room → Backups → *Run now* on `nightly-backup` (it makes the copy
-   and sends it off the server in one go). Do it after any day the office has recorded money, and
-   before anything risky (a restore, a clear, a merge). The Control Room's warning that the newest
-   off-server copy is more than three days old is the reminder.
-3. **The catch-up address is there but switched off.** `GET /api/cron/tick` runs any job that was due in
-   the last day and a half and did not run, and it needs `JOBS_CRON_TOKEN`. Leave that variable unset
-   and the address does not exist (404). Set it only if the app moves to a plan that does not sleep, or
-   if a spare machine that the group already runs can call it once a day.
+2. **The 02:00 backup runs the first time the app is opened after 02:00, or at 02:00 if it is awake.**
+   The jobs run on a timer inside the app, and a sleeping app has no timer: at 02:00 there was nothing
+   to run them. So the app catches up as it starts — alongside the first page it serves, it runs
+   whatever was due and missed (`runMissedJobs`, the same catch-up the address below uses). The backup
+   and the late-contribution fines are therefore made up the first time somebody opens the system that
+   day, and the Control Room shows the run marked `catch-up`. Take the backup by hand too after any day
+   the office has recorded money, and before anything risky (a restore, a clear, a merge): Control Room
+   → Backups → *Run now* on `nightly-backup` (it makes the copy and sends it off the server in one go).
+   The Control Room's warning that the newest off-server copy is more than three days old is the
+   reminder.
+3. **The catch-up happens by itself; the address is for keeping the clock exact.** `GET /api/cron/tick`
+   runs any job that was due in the last day and a half and did not run, and it needs `JOBS_CRON_TOKEN`.
+   The app already asks the same question when it starts, so leaving that variable unset is fine. Set it
+   only if a spare machine the group already runs can call the address once a day — worth it for the
+   weekly jobs, whose window is a day and a half: a Saturday audit check missed while the app slept all
+   weekend is not made up on Monday, and an outside call at 02:00 would have run it.
 4. A free MongoDB Atlas cluster has no backups of its own, so the off-server copy above is the group's only
    protection against losing the database. Download one now and then too (Control Room → Backups).
 

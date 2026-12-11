@@ -339,6 +339,35 @@ app.use(errorHandler);
 
 const PORT = process.env.PORT || 5000;
 
+// Whether this process is the one that runs the scheduled work. Read from the same variable the
+// jobs module itself checks (jobs/index jobsEnabled), so the catch-up below and the timer can never
+// disagree about whether they should be doing anything.
+function jobsTurnedOn() {
+  return String(process.env.JOBS_ENABLED || 'true').toLowerCase() !== 'false';
+}
+
+// Makes up the night the host slept through.
+//
+// A free Render instance is stopped when nobody is using it, and a stopped process has no timer:
+// nothing ran at 02:30 because there was nothing running to run it. The first request afterwards
+// starts this process again, and this is called as it comes up — the jobs that were due are run now,
+// through the same runMissedJobs an outside pinger would hit. Each job checks its own last run, a
+// paused one is left alone, the lease keeps a second instance out, and each job's own keys (the
+// backup's file name, a fine's `late:<member>:<week>`) make a second run harmless — so this can only
+// fill a gap, never repeat work.
+//
+// Started, never awaited: a person waiting for a page should not wait for a backup, and every
+// outcome is recorded in JobRun whether or not anybody reads this log line.
+function catchUpOnWake() {
+  const { runMissedJobs } = require('./jobs');
+  runMissedJobs()
+    .then((report) => {
+      const ran = report.filter((entry) => entry.ran);
+      if (ran.length > 0) logEvent('jobs_caught_up_on_wake', { jobs: ran.map((entry) => entry.job) });
+    })
+    .catch((err) => logEvent('jobs_catch_up_on_wake_failed', { error: err.message }, 'error'));
+}
+
 if (require.main === module) {
   // Configuration is checked before anything else happens, so a deploy that is
   // missing a variable fails loudly at boot rather than quietly in production.
@@ -378,10 +407,12 @@ if (require.main === module) {
         })
         .catch((err) => logEvent('last_active_backfill_failed', { error: err.message }, 'error'))
     )
-    // The scheduled work: the nightly backup, the weekly audit check and the reminder sweep.
-    // Started last, after the seeds, so a job can never run against a half-initialised database.
+    // The scheduled work: the nightly backup, the late-contribution fines, the weekly audit check
+    // and the reminder sweep. Started last, after the seeds, so a job can never run against a
+    // half-initialised database. The timer covers a host that stays awake; the catch-up at listen
+    // covers the one that does not.
     .then(() => {
-      if (String(process.env.JOBS_ENABLED || 'true').toLowerCase() !== 'false') {
+      if (jobsTurnedOn()) {
         // Required lazily so the test suite — which never boots a server — does not pull the
         // jobs, the models behind them, or their schedules into the process at all.
         const { startJobs } = require('./jobs');
@@ -395,6 +426,9 @@ if (require.main === module) {
           node: process.version,
           env: process.env.NODE_ENV || 'development',
         });
+        // After the start is logged, so a catch-up that hangs still leaves a record of the boot;
+        // after the seeds above, because it may write fines and read the week anchor.
+        if (jobsTurnedOn()) catchUpOnWake();
       });
       return server;
     });

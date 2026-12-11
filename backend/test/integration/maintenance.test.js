@@ -45,6 +45,7 @@ const {
   executeJob,
   acquireLease,
   releaseLease,
+  runMissedJobs,
   findDefinition,
   listDefinitions,
   jobsEnabled,
@@ -261,6 +262,70 @@ test('every registered job can actually run, in a process that boots nothing els
     assert.equal(result.ok, true, `${definition.name}: ${result.error}`);
     assert.ok(result.summary, `${definition.name} recorded no summary`);
   }
+});
+
+// -----------------------------------------------------------------------------
+// Catching up after the host slept
+// -----------------------------------------------------------------------------
+
+// app.js calls runMissedJobs as the server starts, which is what makes up a night a free host spent
+// asleep. These three checks are the decisions that call depends on: the missed nightly job is taken
+// now, one that already ran is left alone, and a weekly one missed days ago is not resurrected.
+
+const standIn = (name, schedule) => ({
+  name,
+  schedule: () => schedule,
+  run: async () => ({ ranAt: 'rehearsal' }),
+});
+
+test('a nightly job missed while the host slept is made up when it starts again', { skip }, async () => {
+  // 12:00 EAT on a Wednesday: 02:30 the same morning is the run that did not happen.
+  const now = Date.UTC(2026, 0, 7, 9, 0);
+  const definition = standIn('rehearsal-catch-up', 'daily@02:30');
+
+  const report = await runMissedJobs({ now, definitions: [definition] });
+
+  assert.equal(report.length, 1);
+  assert.equal(report[0].ran, true);
+  assert.equal(report[0].ok, true);
+
+  // Recorded as a catch-up, not as the timer: the difference between "the host was asleep" and
+  // "the schedule is broken" is exactly this field.
+  const recorded = await JobRun.findOne({ name: 'rehearsal-catch-up' }).lean();
+  assert.equal(recorded.trigger, 'catch-up');
+  assert.equal(recorded.ok, true);
+  assert.equal(recorded.summary.ranAt, 'rehearsal');
+});
+
+test('a job that already ran since it was due is not run again on start', { skip }, async () => {
+  const definition = standIn('rehearsal-catch-up-ran', 'daily@02:30');
+  await JobRun.create({
+    name: definition.name,
+    trigger: 'manual',
+    ok: true,
+    startedAt: new Date(),
+    finishedAt: new Date(),
+    durationMs: 1,
+  });
+
+  const report = await runMissedJobs({ definitions: [definition] });
+
+  assert.equal(report[0].ran, false);
+  assert.equal(report[0].skipped, 'already ran since it was due');
+  assert.equal(await JobRun.countDocuments({ name: definition.name }), 1);
+});
+
+test('a weekly job missed days ago is not made up, so a stale sweep never fires late', { skip }, async () => {
+  // Wednesday noon in Nairobi; the Sunday-evening sweep is two and a half days behind, which is past
+  // the day and a half the runner will make up.
+  const now = Date.UTC(2026, 0, 7, 9, 0);
+  const definition = standIn('rehearsal-catch-up-old', 'weekly@sun@18:00');
+
+  const report = await runMissedJobs({ now, definitions: [definition] });
+
+  assert.equal(report[0].ran, false);
+  assert.equal(report[0].skipped, 'too long ago to make up');
+  assert.equal(await JobRun.countDocuments({ name: definition.name }), 0);
 });
 
 test('the stored documents are what verify, key order and all', { skip }, async () => {

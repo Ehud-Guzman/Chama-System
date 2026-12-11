@@ -35,9 +35,11 @@ trail).
 
 ## 2. Backups (the part most easily forgotten)
 
-On Render's free plan the app sleeps, and a sleeping app has no timer, so the 02:00 backup mostly does **not** run by
-itself. The system is built for that: you take the backup **by hand**, and it goes to private storage off the server
-(Cloudinary, the newest 14 kept).
+On Render's free plan the app sleeps, and a sleeping app has no timer, so the 02:00 backup mostly does **not** run at
+02:00. What it does do is catch up: the first time anybody opens the app after 02:00, a backup that was missed is taken
+then, alongside the first page, and the Control Room's job list shows it marked `catch-up`. That covers a morning, but
+nothing covers a day nobody opens the system — so the system is still built for the backup to be taken **by hand**, and
+it goes to private storage off the server (Cloudinary, the newest 14 kept).
 
 **To take one:** sign in as the super admin, Control Room, Backups, **Run now** on `nightly-backup`. Do it after any
 day money was recorded, and before anything risky (a restore, a clear, a merge). The Control Room warns when the newest
@@ -46,11 +48,12 @@ copy is more than three days old.
 **Also download one now and then** (Control Room, Backups, download). A free Atlas database has no backups of its own, so
 these copies are the group's only protection against losing it. The file holds members' details: keep it private.
 
-**If you would rather it happened by itself,** the README (item 3 under "Running on Render's free tier") describes
-`JOBS_CRON_TOKEN`: set a long secret on Render and have an outside timer call `GET /api/cron/tick` once a day with the
-header `X-Cron-Token`. A single daily call wakes the app for about 15 minutes, which is roughly 10 of Render's 750 free
-hours a month. The README recommends against it only because *frequent* pinging spends the free hours. It is the
-group's decision; until it is made, the manual routine above is the backup.
+**If you would rather it happened at 02:00 exactly,** the README (item 3 under "Running on Render's free tier")
+describes `JOBS_CRON_TOKEN`: set a long secret on Render and have an outside timer call `GET /api/cron/tick` once a day
+with the header `X-Cron-Token` — the same catch-up, just not waiting for the first visitor. A single daily call wakes
+the app for about 15 minutes, which is roughly 10 of Render's 750 free hours a month. The README recommends against it
+only because *frequent* pinging spends the free hours. It is the group's decision; without it, the catch-up on the first
+visit and the manual routine above are the backup.
 
 The Monday check reports a backup that has never been recorded as a `FAIL`.
 
@@ -73,9 +76,10 @@ have a second person read the steps with you.
 
 ## 3. The weekly audit check
 
-It verifies that nobody has edited the audit trail. On a sleeping host it only runs when the app happens to be awake on
-the schedule, and on this group's live system it is **paused** (Control Room, Backups, restore and jobs). Run it by hand
-instead: `MONGO_URI="<live>" npm run verify:audit`, monthly, and write the chain head down.
+It verifies that nobody has edited the audit trail. On a sleeping host it runs when the app happens to be awake on the
+schedule, or starts within a day and a half of it, and on this group's live system it is **paused** (Control Room,
+Backups, restore and jobs). Run it by hand instead: `MONGO_URI="<live>" npm run verify:audit`, monthly, and write the
+chain head down.
 
 ---
 
